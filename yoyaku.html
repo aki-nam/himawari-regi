@@ -156,16 +156,17 @@ let slicePick = {};
 let offices = [], destEdit = false, destFree = false, destQ = "", dateMode = "", dateReason = "";  // dateMode: late=締め切り後の取り置き / other=決まった日以外  // 事業所ごとのお届け日・お届け先を選び直し中か
 const KINEYA_DEST = "喜ね舎で受け取り";
 let holi = {};   // お休みの日（"11-23": true）
+let nosale = {}; // パン販売休みの日（選べない。締め切りの営業日には数える）
 let mem = {}; try{ mem = JSON.parse(localStorage.getItem(KEY)||"{}")||{}; }catch(e){}
 function remember(){ try{ localStorage.setItem(KEY, JSON.stringify(mem)); }catch(e){} }
 
 /* ---------- フォームの質問を、パン（個数を選ぶ欄）とそのほかに分ける ---------- */
 function build(info){
-  F = info; breads = []; fields = []; notices = []; weekly = null; kineya = {}; offices = []; holi = {};
+  F = info; breads = []; fields = []; notices = []; weekly = null; kineya = {}; offices = []; holi = {}; nosale = {};
   let data = "";   // 事業所ごとのお届け日・お休み（お客さまには見えない、フォームの最後の隠しセクションに貼る）
   info.items.forEach(it=>{
     const hdr = it.type==="SECTION_HEADER"||it.type==="PAGE_BREAK";
-    if(hdr && /▽|◇\s*(お休み|別名)/.test(it.help||"")) data += "\n" + it.help;
+    if(hdr && /▽|◇\s*(お休み|別名|パン販売休み)/.test(it.help||"")) data += "\n" + it.help;
     if(hdr && /らくらく予約用/.test(it.title)) return;
     // フォームの［週替わりメニュー（お届け日ごと）］（Excelのボタンで作った文を貼ったもの）
     if(hdr && /週替わり/.test(it.title) && /■/.test(it.help||"")){ weekly = parseWeekly(it.help); kineya = parseKineya(it.help); return; }
@@ -183,7 +184,7 @@ function build(info){
       fields.lineNote = it;   // LINEで受け取る人への大事な説明
     }
   });
-  offices = parseOffices(data); addAliases(data); holi = parseHolidays(data);
+  offices = parseOffices(data); addAliases(data); holi = parseHolidays(data); nosale = parseHolidays(data, "パン販売休み");
   // 前に入れたものを入れておく
   fields.forEach(f=>{ if(f.kind!=="date" && f.kind!=="msg" && mem[f.title]!=null && vals[f.id]===undefined){ vals[f.id]=mem[f.title]; if(mem[f.title+"_o"]!=null) vals[f.id+"_o"]=mem[f.title+"_o"]; } });
 }
@@ -318,19 +319,21 @@ function commitDestName(){
 }
 /* ---------- 予約の締め切り ----------
    お客さまへの案内は「4日前（営業日）まで」のまま。システムの締め切りは、少しゆとりをもって「3日前（営業日）」。
-   営業日は、土日と「◇お休み（11月）：11月3日・23日」（祝日・園の休み・休業日。Excelのボタンで作る文）をよけて数える */
+   営業日は、土日と「◇お休み（11月）：11月3日・23日」（祝日・園の休み・休業日。Excelのボタンで作る文）をよけて数える
+   「◇パン販売休み（1月）：1月4日・5日」の日は、お届け日に選べない（園は動いているので、締め切りの営業日には数える） */
 const DEADLINE_DAYS = 3;
 const keyOf = d => (d.getMonth()+1)+"-"+d.getDate();
 const today0 = () => { const n = new Date(); n.setHours(0,0,0,0); return n; };
 function dayOfKey(k){ const now = today0(), [mo,d] = k.split("-").map(Number), dt = new Date(now.getFullYear(), mo-1, d); if(dt < now - 180*86400000) dt.setFullYear(dt.getFullYear()+1); return dt; }
-function parseHolidays(text){
-  const H = {};
-  nk(text).split(/\n/).forEach(l=>{ if(!/^\s*◇\s*お休み/.test(l)) return; let mo = 0;
+function parseHolidays(text, kind){
+  const H = {}, re = new RegExp("^\\s*◇\\s*" + (kind || "お休み"));
+  nk(text).split(/\n/).forEach(l=>{ if(!re.test(l)) return; let mo = 0;
     for(const x of l.replace(/^[^:]*:/,"").matchAll(/(?:(\d{1,2})月)?(\d{1,2})日/g)){ if(x[1]) mo = Number(x[1]); if(mo) H[mo+"-"+Number(x[2])] = true; } });
   return H;
 }
 const isBiz = d => d.getDay()>0 && d.getDay()<6 && !holi[keyOf(d)];
 function canOrder(day){ const d = new Date(day); let n = 0; while(n < DEADLINE_DAYS){ d.setDate(d.getDate()-1); if(isBiz(d)) n++; } return today0() <= d; }
+const saleDay = d => !!d && !nosale[keyOf(d)];
 const dLabel = d => (d.getMonth()+1)+"/"+d.getDate()+"（"+"日月火水木金土"[d.getDay()]+"）";
 const dText = d => (d.getMonth()+1)+"月"+d.getDate()+"日";
 // フォームの［納品希望日］に同じ日があればその文字、なければ「12月4日」（フォームへは「その他」で送る）
@@ -345,14 +348,14 @@ function noKeep(s){ return !!(s && s.kind==="office" && NO_KEEP.includes(nameNo(
 function lateDays(s){
   if(noKeep(s)) return [];
   const on = s.kind==="office" ? s.office.days : kineya, now = today0();
-  return Object.keys(on).map(dayOfKey).filter(dt=>dt > now && !canOrder(dt)).sort((a,b)=>a-b);
+  return Object.keys(on).map(dayOfKey).filter(dt=>dt > now && !canOrder(dt) && saleDay(dt)).sort((a,b)=>a-b);
 }
 // 事業所が決まっていないときの日：フォームの日に、3日前の締め切りで間に合う日（火〜金の営業日）を足す
 function generalDays(){
-  const f = fieldOf("date"), all = ((f&&f.choices)||[]).filter(c=>dateOf(c)), out = [], now = today0();
+  const f = fieldOf("date"), all = ((f&&f.choices)||[]).filter(c=>saleDay(dateOf(c))), out = [], now = today0();
   const first = all.map(dateOf).sort((a,b)=>a-b)[0] || new Date(now.getTime() + 14*86400000);
   for(let d = new Date(now.getTime() + 86400000); d < first; d.setDate(d.getDate()+1)){
-    if(d.getDay()>=2 && d.getDay()<=5 && isBiz(d) && canOrder(d)) out.push(dText(d)); }
+    if(d.getDay()>=2 && d.getDay()<=5 && isBiz(d) && saleDay(d) && canOrder(d)) out.push(dText(d)); }
   return out.concat(all);
 }
 // お届け日の選べる日（選んだ事業所の日のうち、3日前の締め切りに間に合う日）
@@ -362,7 +365,7 @@ function dateChoices(){
   const on = s && s.kind==="office" ? s.office.days : s && s.kind==="kineya" ? kineya : null;
   if(!on || !Object.keys(on).length || (s.kind==="office" && s.office.flex)) return generalDays();
   const now = today0();
-  return Object.keys(on).map(dayOfKey).filter(dt=>dt > now && canOrder(dt)).sort((a,b)=>a-b).map(valOfDay);
+  return Object.keys(on).map(dayOfKey).filter(dt=>dt > now && canOrder(dt) && saleDay(dt)).sort((a,b)=>a-b).map(valOfDay);
 }
 function wkOf(n){ return /サンドイッチ/.test(n) ? "sand" : /^調理パン$/.test(n) ? "chori" : /^ピザパン$/.test(n) ? "pizza" : ""; }
 function todayWk(){ const dt = chosenDate(); return weekly && dt ? (weekly[(dt.getMonth()+1)+"-"+dt.getDate()] || null) : null; }
