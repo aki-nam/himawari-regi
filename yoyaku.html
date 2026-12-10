@@ -236,13 +236,16 @@ function parseKineya(text){
 const isKineya = dt => !!(dt && kineya[(dt.getMonth()+1)+"-"+dt.getDate()]);
 // 「▽福井コンピュータ：12月4日・11日・18日・25日」→ 事業所ごとのお届け日（同じ名前が何か月分あってもまとめる）
 function parseOffices(text){
-  const O = [], by = {};
+  const O = [], by = {}; let hMo = 0;
   String(text||"").split(/\n/).forEach(l=>{
+    // 「◇事業所ごとのお届け日（1月）」→ この下の行は1月の分
+    const h = nk(l).match(/^◇\s*事業所ごとのお届け日\s*\(\s*(\d{1,2})\s*月\s*\)/); if(h){ hMo = Number(h[1]); return; }
     const m = l.trim().match(/^▽\s*(.+?)\s*[：:]\s*(.+)$/); if(!m) return;
     const name = m[1].replace(/\s+/g," ").trim(); let mo = 0;
     if(!by[name]){ by[name] = {name, key:nk(name).replace(/\s/g,""), days:{}}; O.push(by[name]); }
     // 「▽岡保公民館：日を選ぶ」のように日付がない事業所は、日が決まっていないので、どの日でも選べる
-    if(!/\d{1,2}日/.test(nk(m[2]))) by[name].flex = true;
+    // 月の見出しの下なら、その月だけ（例：12月は「日を選ぶ」、1月は決まった日）
+    if(!/\d{1,2}日/.test(nk(m[2]))){ if(hMo) (by[name].flexMo = by[name].flexMo||{})[hMo] = true; else by[name].flex = true; }
     for(const x of nk(m[2]).replace(/\(.*?\)/g,"").matchAll(/(?:(\d{1,2})月)?(\d{1,2})日/g)){ if(x[1]) mo = Number(x[1]); if(mo) by[name].days[mo+"-"+Number(x[2])] = true; }
   });
   return O;
@@ -363,9 +366,14 @@ function dateChoices(){
   const f = fieldOf("date"); if(!f) return [];
   const s = destSel();
   const on = s && s.kind==="office" ? s.office.days : s && s.kind==="kineya" ? kineya : null;
+  const fm = s && s.kind==="office" && s.office.flexMo;
   if(!on || !Object.keys(on).length || (s.kind==="office" && s.office.flex)) return generalDays();
   const now = today0();
-  return Object.keys(on).map(dayOfKey).filter(dt=>dt > now && canOrder(dt) && saleDay(dt)).sort((a,b)=>a-b).map(valOfDay);
+  const fixedDays = Object.keys(on).map(dayOfKey).filter(dt=>dt > now && canOrder(dt) && saleDay(dt));
+  // 「日を選ぶ」の月は、その月のふつうの日も選べる（決まった日のある月とまぜる）
+  const free = fm ? generalDays().map(dateOf).filter(d=>d && fm[d.getMonth()+1]) : [];
+  const seen = {};
+  return fixedDays.concat(free).filter(d=>{ const k = keyOf(d); if(seen[k]) return false; return seen[k] = true; }).sort((a,b)=>a-b).map(valOfDay);
 }
 function wkOf(n){ return /サンドイッチ/.test(n) ? "sand" : /^調理パン$/.test(n) ? "chori" : /^ピザパン$/.test(n) ? "pizza" : ""; }
 function todayWk(){ const dt = chosenDate(); return weekly && dt ? (weekly[(dt.getMonth()+1)+"-"+dt.getDate()] || null) : null; }
