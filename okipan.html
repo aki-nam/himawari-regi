@@ -1,0 +1,419 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex">
+<title>ひまわり 置きパン</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=M+PLUS+Rounded+1c:wght@500;800&display=swap">
+<style>
+*,*::before,*::after{box-sizing:border-box}body{margin:0}[hidden]{display:none!important}
+/* 置きパン：事業所に置いたパンを、社員さんがスマホで選んで買う。残りの数は、みんなのスマホで同じ（Googleシートが台帳） */
+:root{
+  --bg:#fbf6ee; --surface:#ffffff; --fg:#2a241c; --muted:#6b6255; --line:#e3dacb;
+  --accent:#b8561f; --accent-fg:#ffffff; --sun:#f2b705; --sun-fg:#2a2100;
+  --soft:#fdf1d6; --danger:#b3261e; --ok:#1f6b4a; --okbg:#e3f0e8;
+  --f-display:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;
+  --f-body:"BIZ UDPGothic","Hiragino Sans","Yu Gothic","Meiryo",sans-serif;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#17130f; --surface:#221c16; --fg:#f1e9dd; --muted:#b3a794; --line:#3a3128;
+  --accent:#f08a4b; --accent-fg:#1d0e04; --sun:#f2c33a; --sun-fg:#231b00;
+  --soft:#33291a; --danger:#ff8a80; --ok:#4fb385; --okbg:#1d3127; color-scheme:dark}}
+html,body{min-height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:17px;line-height:1.55;-webkit-text-size-adjust:100%}
+.wrap{max-width:760px;margin:0 auto;padding:12px max(16px,env(safe-area-inset-right,0px)) 130px max(16px,env(safe-area-inset-left,0px))}
+h1{font-family:var(--f-display);font-weight:800;font-size:1.3rem;margin:4px 0 2px;display:flex;align-items:center;gap:8px}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--sun);flex:none}
+h2{font-family:var(--f-display);font-size:1.1rem;margin:20px 0 8px}
+.note{font-size:.88rem;color:var(--muted)}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px}
+.banner{border-radius:12px;padding:10px 12px;margin-top:10px;font-weight:700}
+.banner.wait{background:var(--soft)} .banner.open{background:var(--okbg);color:var(--ok)} .banner.end{background:var(--line)}
+label.q{display:block;font-weight:700;margin-bottom:4px}
+input[type=text],input[type=password],input[type=date],input[type=number],textarea,select{font:inherit;width:100%;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg)}
+textarea{min-height:8em;font-size:.9rem}
+.btn{font:inherit;font-weight:700;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer}
+.btn.main{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.btn.sm{padding:6px 10px;font-size:.88rem}
+.btn:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px}
+.item{position:relative;text-align:left;font:inherit;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer;min-height:84px;display:flex;flex-direction:column;gap:2px}
+.item .nm{font-weight:700;line-height:1.3}.item .pr{color:var(--muted);font-size:.9rem}
+.item .lf{font-size:.85rem;color:var(--ok);font-weight:700}
+.item.off{opacity:.45;cursor:default}.item.off .lf{color:var(--danger)}
+.item .badge{position:absolute;top:-6px;right:-6px;background:var(--accent);color:var(--accent-fg);border-radius:999px;min-width:28px;height:28px;display:grid;place-items:center;font-weight:800;padding:0 6px}
+.line{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}
+.qbtn{font:inherit;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-weight:800;cursor:pointer}
+.opt{display:grid;gap:6px}.opt label{display:flex;gap:8px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.opt input{margin-top:5px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px));display:flex;gap:10px;align-items:center;justify-content:space-between;z-index:5}
+.bar .tot{font-family:var(--f-display);font-weight:800;font-size:1.25rem}
+table{border-collapse:collapse;width:100%;font-size:.92rem}th,td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}
+th{font-size:.82rem;color:var(--muted);font-weight:700}td.n{text-align:right;white-space:nowrap}
+.buy{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:8px;background:var(--surface)}
+.buy.cx{opacity:.55}.buy.cx .bn{text-decoration:line-through}
+.buy .bn{font-weight:700}.tag{display:inline-block;font-size:.78rem;padding:1px 8px;border-radius:999px;background:var(--soft);margin-left:4px}
+.tag.ok{background:var(--okbg);color:var(--ok)}.tag.ng{background:var(--danger);color:#fff}
+.err{color:var(--danger);font-weight:700}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:20;padding:16px}
+.ov .card{background:var(--surface);color:var(--fg);border-radius:14px;padding:16px;max-width:460px;width:100%;max-height:90vh;overflow:auto}
+.spin{width:36px;height:36px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);animation:sp 1s linear infinite;margin:0 auto 10px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:999px;z-index:30;font-size:.92rem;max-width:90vw}
+.pid{font-family:ui-monospace,monospace;font-size:.8rem;color:var(--muted)}
+#print{display:none}
+@media print{
+  @page{size:A4 portrait;margin:12mm}
+  body{background:#fff;color:#000;font-size:11pt}
+  .wrap,.bar,.toast,.ov{display:none!important}
+  #print{display:block}
+  .pp{height:132mm;display:grid;grid-template-columns:62mm 1fr;gap:8mm;align-items:start;padding-top:4mm}
+  .pp h3{font-family:var(--f-display);font-size:16pt;margin:0 0 3mm}
+  .pp ol{margin:2mm 0 0;padding-left:6mm}.pp li{margin:1.2mm 0}
+  .pp .qr svg{width:60mm;height:60mm}.pp .who{font-size:12pt;font-weight:700;margin-bottom:2mm}
+  .cut{border-top:1px dashed #000;text-align:center;font-size:9pt;margin:2mm 0 0}
+  .pp .small{font-size:9pt;color:#333}
+}
+</style></head><body>
+<div class="wrap">
+  <h1><span class="dot" aria-hidden="true"></span><span id="ttl">置きパン</span></h1>
+  <div id="sub" class="note"></div>
+  <div id="app"><p class="note">読み込んでいます…</p></div>
+</div>
+<div class="bar" id="bar" hidden><div><div class="tot" id="tot">0円</div><div class="note" id="cnt">0個</div></div><button type="button" class="btn main" id="b-buy">買う</button></div>
+<div class="ov" id="ov" hidden><div class="card" id="ovc"></div></div>
+<div class="toast" id="toast" hidden></div>
+<div id="print"></div>
+<script src="qrcode.js"></script>
+<script>
+(function(){
+"use strict";
+// Googleスプレッドシート「置きパン台帳」の Apps Script（ウェブアプリ）のアドレス
+const API = "";
+const LINE_ADD = "https://lin.ee/o9oA0UH";
+const BASE = location.origin + location.pathname;
+const KEY = "himawari-okipan-v1";
+const $ = id => document.getElementById(id);
+const esc = s => String(s==null?"":s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const yen = n => Number(n||0).toLocaleString("ja-JP") + "円";
+const jd = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s||""); if(!m) return s||""; const d = new Date(+m[1], m[2]-1, +m[3]); return (d.getMonth()+1)+"月"+d.getDate()+"日（"+"日月火水木金土"[d.getDay()]+"）"; };
+let mem = {}; try{ mem = JSON.parse(localStorage.getItem(KEY)||"{}")||{}; }catch(e){ mem = {}; }
+const save = () => { try{ localStorage.setItem(KEY, JSON.stringify(mem)); }catch(e){} };
+mem.mine = mem.mine || {};
+
+/* ---------- どの画面か ---------- */
+// #b.<id> 買う人 ／ #m.<id>.<key> 窓口 ／ #admin（#admin.<id>）ひまわり
+const H = (location.hash||"").replace(/^#/,"").split(".");
+const MODE = H[0]==="b" ? "buy" : H[0]==="m" ? "mado" : H[0]==="admin" ? "admin" : "none";
+let SID = (MODE==="admin" ? H[1] : H[1]) || "", MKEY = MODE==="mado" ? (H[2]||"") : "";
+
+let sale = null, cart = {}, pay = "", busy = false, err = "", adminList = null, view = "", editPid = "", editList = {}, proxy = false, proxyName = "";
+
+/* ---------- 受け口とやりとり ---------- */
+async function call(a, data){
+  if(!API) throw new Error("受け口のアドレスがまだ入っていません（ひまわりにお知らせください）");
+  const res = await fetch(API, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify(Object.assign({a}, data||{}))});
+  const j = await res.json();
+  if(!j.ok) throw new Error(j.err || "うまくいきませんでした");
+  return j;
+}
+function wait(on, msg){
+  busy = on;
+  if(on){ $("ovc").innerHTML = `<div class="spin"></div><p style="text-align:center;margin:0">${esc(msg||"送っています…")}<br><span class="note">画面を閉じないでください</span></p>`; $("ov").hidden = false; }
+  else $("ov").hidden = true;
+}
+function toast(m){ const t = $("toast"); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(()=>t.hidden = true, 2600); }
+function ask(html, okText){
+  return new Promise(res => {
+    $("ovc").innerHTML = html + `<div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn" data-ask="0">やめる</button><button type="button" class="btn main" data-ask="1">${esc(okText||"はい")}</button></div>`;
+    $("ov").hidden = false;
+    $("ovc").onclick = e => { const b = e.target.closest("[data-ask]"); if(!b) return; $("ovc").onclick = null; $("ov").hidden = true; res(b.dataset.ask==="1"); };
+  });
+}
+const auth = () => MODE==="admin" ? {pw: mem.pw||""} : MODE==="mado" ? {key: MKEY} : {};
+
+async function load(quiet){
+  try{
+    if(MODE==="buy"){ const j = await call("st", {id:SID, mine:mem.mine[SID]||[]}); sale = j.sale; }
+    else if(MODE==="mado"){ const j = await call("mo", {id:SID, key:MKEY}); sale = j.sale; }
+    else if(MODE==="admin"){
+      if(SID){ const j = await call("ad_sale", {id:SID, pw:mem.pw||""}); sale = j.sale; }
+      else { const j = await call("ad_list", {pw:mem.pw||""}); adminList = j.sales; }
+    }
+    err = "";
+  }catch(e){ err = e.message; if(/合いことば/.test(err)){ delete mem.pw; save(); } }
+  clampCart(); render();
+}
+function clampCart(){
+  if(!sale) return;
+  Object.keys(cart).forEach(i => { const it = sale.items[i]; if(!it || it.left<=0) delete cart[i]; else if(cart[i] > it.left) cart[i] = it.left; });
+}
+
+/* ---------- 画面 ---------- */
+function count(){ return Object.values(cart).reduce((s,q)=>s+q, 0); }
+function sum(){ return Object.entries(cart).reduce((s,[i,q])=>s + (sale && sale.items[i] ? sale.items[i].p*q : 0), 0); }
+function head(){
+  if(sale){ $("ttl").textContent = sale.place + " 様　置きパン"; $("sub").textContent = jd(sale.date) + " のお届け" + (MODE==="mado" ? "　（窓口ご担当の画面）" : MODE==="admin" ? "　（ひまわりの画面）" : ""); }
+  else { $("ttl").textContent = MODE==="admin" ? "置きパン（ひまわりの画面）" : "置きパン"; $("sub").textContent = ""; }
+}
+function banner(){
+  if(!sale) return "";
+  if(sale.status==="受付前") return `<div class="banner wait">まだ受付前です。${MODE==="buy" ? "窓口のご担当が受付を始めると、買えるようになります。" : ""}</div>`;
+  if(sale.status==="終了") return `<div class="banner end">この置きパンは終わりました。ありがとうございました。</div>`;
+  return `<div class="banner open">受付中です。パンを押して選んでください。</div>`;
+}
+function grid(){
+  return `<div class="grid">${sale.items.map((it,i)=>{ const q = cart[i]||0, left = it.left - q, off = left<=0 && !q;
+    return `<button type="button" class="item${left<=0?" off":""}" data-add="${i}" ${left<=0?`aria-disabled="true"`:""}>
+      <span class="nm">${esc(it.n)}</span><span class="pr">${yen(it.p)}</span>
+      <span class="lf">${it.left<=0 ? "売り切れ" : "残り " + left + "個"}</span>${q?`<span class="badge">${q}</span>`:""}</button>`; }).join("")}</div>`;
+}
+function cartBox(){
+  const ids = Object.keys(cart).filter(i=>cart[i]>0); if(!ids.length) return "";
+  return `<div class="box"><b>選んだパン</b>${ids.map(i=>`<div class="line"><span>${esc(sale.items[i].n)}<br><span class="note">${yen(sale.items[i].p)}</span></span>
+    <button type="button" class="qbtn" data-dec="${i}" aria-label="へらす">−</button><span><b>${cart[i]}</b>個</span></div>`).join("")}</div>`;
+}
+function payBox(){
+  const pp = sale.paypay ? `PayPay ID「<b>${esc(sale.paypay)}</b>」に送金` : "PayPay で送金";
+  return `<div class="box"><span class="q" style="font-weight:700">払い方</span><div class="opt" role="radiogroup" aria-label="払い方">
+    <label><input type="radio" name="pay" value="現金" ${pay==="現金"?"checked":""}><span><b>現金</b><br><span class="note">窓口のご担当にお渡しください</span></span></label>
+    <label><input type="radio" name="pay" value="PayPay" ${pay==="PayPay"?"checked":""}><span><b>PayPay</b><br><span class="note">${pp}。パンを届けた日は、ひまわりの職員の PayPay のQRコードで払うこともできます</span></span></label></div></div>`;
+}
+function nameBox(){
+  const v = proxy ? proxyName : (mem.name||"");
+  return `<div class="box"><label class="q" for="nm">${proxy ? "買う方のお名前（代理で入力）" : "お名前"}</label>
+    <input type="text" id="nm" value="${esc(v)}" placeholder="例：総務 山田" autocomplete="name">
+    <p class="note" style="margin:4px 0 0">同じお名前の方がいるときは、課や係も書いてください。${proxy ? "" : "このスマホが覚えます。"}</p></div>`;
+}
+function myBuys(){
+  const L = (sale.mine||[]); if(!L.length) return "";
+  return `<h2>このスマホで買ったパン</h2>${L.map(b=>buyCard(b,false)).join("")}
+    <p class="note">取り消しや数を変えたいときは、ひまわりへ LINE かお電話でご連絡ください。</p>`;
+}
+function buyCard(b, tools){
+  const paid = b.pay==="現金" ? (b.cash ? `<span class="tag ok">現金 受け取り済</span>` : `<span class="tag">現金 まだ</span>`)
+                              : (b.pp ? `<span class="tag ok">PayPay 確認済</span>` : `<span class="tag">PayPay</span>`);
+  let t = "";
+  if(tools==="mado" && !b.cancel && b.pay==="現金") t = `<div class="row" style="margin-top:6px"><button type="button" class="btn sm" data-mark="cash" data-pid="${b.pid}" data-v="${b.cash?0:1}">${b.cash?"現金の ✓ を外す":"現金を受け取った ✓"}</button></div>`;
+  if(tools==="admin"){
+    t = `<div class="row" style="margin-top:6px">${b.cancel ? `<button type="button" class="btn sm" data-cx="${b.pid}" data-v="0">取り消しをもどす</button>` :
+      `<button type="button" class="btn sm" data-edit="${b.pid}">数を直す</button><button type="button" class="btn sm" data-cx="${b.pid}" data-v="1">取り消す</button>
+       ${b.pay==="現金" ? `<button type="button" class="btn sm" data-mark="cash" data-pid="${b.pid}" data-v="${b.cash?0:1}">${b.cash?"現金 ✓を外す":"現金 ✓"}</button>`
+                        : `<button type="button" class="btn sm" data-mark="pp" data-pid="${b.pid}" data-v="${b.pp?0:1}">${b.pp?"PayPay ✓を外す":"PayPay 確認 ✓"}</button>`}`}</div>`;
+    if(editPid===b.pid) t += editor(b);
+  }
+  return `<div class="buy${b.cancel?" cx":""}"><div><span class="bn">${esc(b.name)}</span>${b.cancel?`<span class="tag ng">取り消し</span>`:paid}<span class="tag">${esc(b.by||"")}</span></div>
+    <div>${esc(b.text)}　<b>${yen(b.total)}</b></div><div class="note">${esc(b.time)}${b.memo?"　"+esc(b.memo):""}</div>${t}</div>`;
+}
+function editor(b){
+  return `<div class="box"><b>数を直す（LINE・電話で受けたとき）</b>${sale.items.map((it,i)=>{ const q = editList[i]||0, own = (b.list.find(x=>x.i===i)||{q:0}).q, max = it.left + own;
+    return `<div class="line"><span>${esc(it.n)}<br><span class="note">${yen(it.p)}・あと${Math.max(0,max-q)}個まで</span></span>
+      <span class="row"><button type="button" class="qbtn" data-ed="${i}" data-d="-1">−</button><b>${q}</b><button type="button" class="qbtn" data-ed="${i}" data-d="1" ${q>=max?"disabled":""}>＋</button></span><span></span></div>`; }).join("")}
+    <div class="row" style="margin-top:8px"><button type="button" class="btn main sm" data-edsave="${b.pid}">これで直す</button><button type="button" class="btn sm" data-edit="">やめる</button></div></div>`;
+}
+function summary(){
+  const L = (sale.buys||[]).filter(b=>!b.cancel);
+  const cash = L.filter(b=>b.pay==="現金"), pp = L.filter(b=>b.pay==="PayPay"), s = a => a.reduce((t,b)=>t+b.total,0);
+  return `<h2>パンごとの数</h2><div class="box"><table><tr><th>パン</th><th>値段</th><th>置く数</th><th>買われた</th><th>残り</th></tr>
+    ${sale.items.map(it=>`<tr><td>${esc(it.n)}</td><td class="n">${yen(it.p)}</td><td class="n">${it.q}</td><td class="n">${it.q-it.left}</td><td class="n">${it.left<0?`<span class="err">${it.left}</span>`:it.left}</td></tr>`).join("")}
+    <tr><th>合計</th><th></th><th class="n">${sale.items.reduce((t,i)=>t+i.q,0)}</th><th class="n">${sale.items.reduce((t,i)=>t+i.q-i.left,0)}</th><th class="n">${sale.items.reduce((t,i)=>t+i.left,0)}</th></tr></table>
+    ${sale.items.some(i=>i.left<0)?`<p class="err">置く数より多く買われているパンがあります。数を直すか、取り消してください。</p>`:""}</div>
+    <h2>お金</h2><div class="box"><table>
+    <tr><td>現金</td><td class="n">${cash.length}件</td><td class="n"><b>${yen(s(cash))}</b></td><td class="n">受け取り済 ${yen(s(cash.filter(b=>b.cash)))}／まだ ${yen(s(cash.filter(b=>!b.cash)))}</td></tr>
+    <tr><td>PayPay</td><td class="n">${pp.length}件</td><td class="n"><b>${yen(s(pp))}</b></td><td class="n">確認済 ${yen(s(pp.filter(b=>b.pp)))}／まだ ${yen(s(pp.filter(b=>!b.pp)))}</td></tr>
+    <tr><th>合計</th><th class="n">${L.length}件</th><th class="n">${yen(s(L))}</th><th></th></tr></table></div>`;
+}
+function buyArea(){
+  if(!sale) return "";
+  const can = sale.status==="受付中" || MODE==="admin";
+  if(!can) return "";
+  return `${nameBox()}<h2>パンを選ぶ</h2>${grid()}${cartBox()}${payBox()}`;
+}
+function render(){
+  head();
+  const app = $("app");
+  if(MODE==="none"){ app.innerHTML = `<div class="box">事業所に届いた用紙のQRコードを、スマホのカメラで読んでください。</div>`; $("bar").hidden = true; return; }
+  if(MODE==="admin" && !mem.pw){ app.innerHTML = (err ? `<div class="box err">${esc(err)}</div>` : "") + `<div class="box"><label class="q" for="pw">合いことば</label><input type="password" id="pw" autocomplete="current-password"><div class="row" style="margin-top:8px"><button type="button" class="btn main" data-pw="1">入る</button></div><p class="note">このパソコン・スマホが覚えます。</p></div>`; $("bar").hidden = true; return; }
+  const e = err ? `<div class="box err">${esc(err)}</div>` : "";
+  if(MODE==="admin" && !SID){ app.innerHTML = e + adminHome(); $("bar").hidden = true; return; }
+  if(!sale){ app.innerHTML = e || `<p class="note">読み込んでいます…</p>`; $("bar").hidden = true; return; }
+  let h = e + banner();
+  if(MODE==="buy"){
+    h += buyArea() + myBuys();
+    h += `<p class="note" style="margin-top:16px">残りの数は、ほかの方が買うと減ります。<button type="button" class="btn sm" data-reload="1">最新にする</button></p>`;
+  } else if(MODE==="mado"){
+    if(sale.status==="受付前") h += `<div class="box"><p style="margin:0 0 8px">用紙を職場の皆さまに回したら、受付を始めてください。始めると、社員さんがスマホで買えるようになります。</p><button type="button" class="btn main" data-open="1">受付を始める</button></div>`;
+    h += summary() + `<h2>買った方（${(sale.buys||[]).filter(b=>!b.cancel).length}件）</h2>${(sale.buys||[]).slice().reverse().map(b=>buyCard(b,"mado")).join("") || `<p class="note">まだありません。</p>`}`;
+    if(sale.status!=="受付前") h += `<h2>スマホがない方の代わりに買う</h2>` + (proxy ? buyArea() + `<button type="button" class="btn" data-proxy="0">代わりに買うのをやめる</button>` : `<button type="button" class="btn" data-proxy="1">代わりに買う</button>`);
+    h += `<p class="note" style="margin-top:16px">取り消しや数の変更は、ひまわりで直します（LINE かお電話で）。<button type="button" class="btn sm" data-reload="1">最新にする</button></p>`;
+  } else {
+    h += adminTools() + summary() + `<h2>買った方</h2>${(sale.buys||[]).slice().reverse().map(b=>buyCard(b,"admin")).join("") || `<p class="note">まだありません。</p>`}`
+      + `<h2>ひまわりで代わりに入れる（LINE・電話の注文）</h2>` + (proxy ? buyArea() + `<button type="button" class="btn" data-proxy="0">やめる</button>` : `<button type="button" class="btn" data-proxy="1">代わりに入れる</button>`);
+  }
+  app.innerHTML = h;
+  const showBar = (MODE==="buy" && sale.status==="受付中") || proxy;
+  $("bar").hidden = !showBar;
+  $("cnt").textContent = count() + "個"; $("tot").textContent = yen(sum());
+  $("b-buy").disabled = busy || !count();
+  $("b-buy").textContent = proxy ? "代わりに買う" : "買う";
+}
+
+/* ---------- ひまわりの画面 ---------- */
+function adminHome(){
+  const L = adminList || [];
+  return `<h2>新しい置きパンを作る</h2><div class="box">
+    <label class="q" for="np">事業所</label><input type="text" id="np" placeholder="例：寺本エンジニアリング">
+    <label class="q" for="nd" style="margin-top:8px">お届けの日</label><input type="date" id="nd">
+    <label class="q" for="ni" style="margin-top:8px">パン・値段・置く数</label>
+    <textarea id="ni" placeholder="［置きパン用紙］の B5:D34（パンの名前・単価・置いた数）を選んでコピーし、ここに貼る"></textarea>
+    <p class="note" style="margin:4px 0 0">1行に「名前　値段　数」。Excel からそのまま貼れます。</p>
+    <div id="nprev"></div>
+    <div class="row" style="margin-top:8px"><button type="button" class="btn main" data-new="1">作る</button></div></div>
+    <h2>これまでの置きパン</h2>${L.length ? `<div class="box"><table><tr><th>日</th><th>事業所</th><th>状態</th><th>件数</th></tr>${L.map(s=>`<tr><td>${esc(jd(s.date))}</td><td><a href="#admin.${esc(s.id)}">${esc(s.place)}</a></td><td>${esc(s.status)}</td><td class="n">${s.n}</td></tr>`).join("")}</table></div>` : `<p class="note">まだありません。</p>`}
+    <p class="note" style="margin-top:16px"><button type="button" class="btn sm" data-logout="1">合いことばを忘れさせる</button></p>`;
+}
+function parseItems(t){
+  return String(t||"").split(/\r?\n/).map(l=>{
+    const c = l.split(/\t|　{2,}| {2,}|,/).map(s=>s.trim()).filter(Boolean);
+    if(c.length<3) return null;
+    const q = Number(c[c.length-1].replace(/[^\d.]/g,"")), p = Number(c[c.length-2].replace(/[^\d.]/g,""));
+    const n = c.slice(0, c.length-2).filter(x=>!/^\d+$/.test(x)).join(" ");
+    return n && p>0 && q>0 ? {n, p, q} : null;
+  }).filter(Boolean);
+}
+function adminTools(){
+  return `<div class="box"><div class="row">
+      <a class="btn sm" href="#admin" data-home="1">← 一覧</a>
+      <button type="button" class="btn sm" data-print="1">QRの用紙を印刷</button>
+      ${sale.status!=="受付中"?`<button type="button" class="btn sm" data-st="受付中">受付中にする</button>`:""}
+      ${sale.status!=="終了"?`<button type="button" class="btn sm" data-st="終了">終わりにする（回収のあと）</button>`:""}
+      ${sale.status==="終了"?`<button type="button" class="btn sm" data-st="受付前">受付前にもどす</button>`:""}
+      <button type="button" class="btn sm" data-copyzan="1">残りをコピー</button>
+      <button type="button" class="btn sm" data-reload="1">最新にする</button></div>
+    <p class="note" style="margin:8px 0 0">買う人のQR：<span class="pid">${esc(urlBuy())}</span><br>窓口のQR：<span class="pid">${esc(urlMado())}</span></p>
+    <details style="margin-top:8px"><summary>置く数を直す・パンを足す（届けたときに変わったら）</summary>
+      ${sale.items.map((it,i)=>`<div class="line"><span>${esc(it.n)} <span class="note">${yen(it.p)}・買われた ${it.q-it.left}</span></span><input type="number" min="0" inputmode="numeric" data-iq="${i}" value="${it.q}" style="width:5.5em"><span></span></div>`).join("")}
+      <div class="line"><input type="text" id="an" placeholder="足すパンの名前"><input type="number" id="ap" placeholder="値段" style="width:5.5em"><input type="number" id="aq" placeholder="数" style="width:4.5em"></div>
+      <button type="button" class="btn main sm" data-items="1" style="margin-top:8px">置く数を直す</button></details></div>`;
+}
+const urlBuy = () => BASE + "#b." + sale.id;
+const urlMado = () => BASE + "#m." + sale.id + "." + (sale.key||"");
+function qrSvg(u){ const q = qrcode(0, "M"); q.addData(u); q.make(); return q.createSvgTag({cellSize:4, margin:2, scalable:true}); }
+function printSheet(){
+  const pl = esc(sale.place), d = esc(jd(sale.date));
+  $("print").innerHTML = `
+  <div class="pp"><div class="qr">${qrSvg(urlBuy())}</div><div>
+    <div class="who">${pl} 様　${d} お届け</div><h3>置きパンは、スマホで買えます</h3>
+    <ol><li>スマホのカメラで、左のQRコードを読む</li><li>お名前を入れて、ほしいパンを押す（残りの数が出ます）</li><li>払い方（現金・PayPay）を選んで「買う」</li>
+    <li>現金は窓口のご担当へ。PayPay は画面に出るIDへ送金してください</li></ol>
+    <p class="small">お届けの前から買えます（窓口のご担当が受付を始めてから）。届いたら、買ったパンを受け取ってください。スマホがない方は、窓口のご担当にお願いしてください。取り消しや数の変更は、ひまわりへ LINE かお電話で。</p>
+    <p class="small">あけぼの園　ひまわりパン</p></div></div>
+  <div class="cut">✂ ― ― ― ― ― ― 窓口のご担当の方へ（この下は皆さまに回さず、お手元に） ― ― ― ― ― ―</div>
+  <div class="pp"><div class="qr">${qrSvg(urlMado())}</div><div>
+    <div class="who">${pl} 様　窓口ご担当用</div><h3>窓口の画面</h3>
+    <ol><li>このQRコードを、ご担当のスマホで読む</li><li>用紙を皆さまに回したら「受付を始める」を押す</li><li>だれが何を買ったか、残りの数が見られます</li>
+    <li>現金を受け取ったら「現金を受け取った ✓」を押す</li><li>スマホがない方は「代わりに買う」から入れられます</li></ol>
+    <p class="small">このQRコードは窓口のご担当だけでお使いください。回収のときに、ひまわりの職員とお金を確かめます。</p></div></div>`;
+  setTimeout(()=>window.print(), 50);
+}
+
+/* ---------- 押したとき ---------- */
+document.addEventListener("click", async e => {
+  const t = e.target; if(busy) return;
+  const add = t.closest("[data-add]");
+  if(add){ const i = +add.dataset.add, it = sale.items[i]; if((cart[i]||0) < it.left){ cart[i] = (cart[i]||0)+1; render(); } return; }
+  const dec = t.closest("[data-dec]"); if(dec){ const i = +dec.dataset.dec; cart[i]--; if(cart[i]<=0) delete cart[i]; render(); return; }
+  if(t.closest("[data-reload]")){ wait(true, "読み込んでいます…"); await load(); wait(false); render(); return; }
+  if(t.closest("[data-pw]")){ mem.pw = $("pw").value.trim(); save(); wait(true,"確かめています…"); await load(); wait(false); render(); return; }
+  if(t.closest("[data-logout]")){ delete mem.pw; save(); render(); return; }
+  const px = t.closest("[data-proxy]"); if(px){ proxy = px.dataset.proxy==="1"; cart = {}; pay = ""; proxyName = ""; render(); return; }
+  if(t.closest("[data-open]")){
+    if(!await ask(`<p style="margin:0"><b>受付を始めますか？</b><br>始めると、社員さんがスマホで買えるようになります。</p>`, "受付を始める")) return;
+    await act("open", {id:SID, key:MKEY}, "受付を始めました"); return;
+  }
+  const mk = t.closest("[data-mark]"); if(mk){ await act("mark", Object.assign({id:sale.id, pid:mk.dataset.pid, f:mk.dataset.mark, v:mk.dataset.v==="1"}, auth())); return; }
+  const cx = t.closest("[data-cx]"); if(cx){
+    const v = cx.dataset.v==="1", b = sale.buys.find(x=>x.pid===cx.dataset.cx);
+    if(v && !await ask(`<p style="margin:0"><b>${esc(b.name)}</b> さんの購入（${esc(b.text)}　${yen(b.total)}）を取り消しますか？</p>`, "取り消す")) return;
+    await act("ad_cancel", {id:sale.id, pid:b.pid, v, pw:mem.pw}, v ? "取り消しました" : "もどしました"); return;
+  }
+  const ed = t.closest("[data-edit]"); if(ed){ editPid = ed.dataset.edit; editList = {}; const b = sale.buys.find(x=>x.pid===editPid); if(b) b.list.forEach(x=>editList[x.i]=x.q); render(); return; }
+  const ec = t.closest("[data-ed]"); if(ec){ const i = +ec.dataset.ed; editList[i] = Math.max(0,(editList[i]||0) + Number(ec.dataset.d)); render(); return; }
+  const es = t.closest("[data-edsave]"); if(es){
+    const list = Object.keys(editList).map(i=>({i:+i, q:editList[i]})).filter(x=>x.q>0);
+    await act("ad_edit", {id:sale.id, pid:es.dataset.edsave, list, pw:mem.pw}, list.length ? "直しました" : "取り消しました"); editPid = ""; render(); return;
+  }
+  const st = t.closest("[data-st]"); if(st){ await act("ad_status", {id:sale.id, status:st.dataset.st, pw:mem.pw}, st.dataset.st + "にしました"); return; }
+  if(t.closest("[data-items]")){
+    const items = [...document.querySelectorAll("[data-iq]")].map(x=>({i:+x.dataset.iq, q:+x.value}));
+    if($("an").value.trim() && +$("aq").value>0) items.push({n:$("an").value.trim(), p:+$("ap").value||0, q:+$("aq").value});
+    await act("ad_items", {id:sale.id, items, pw:mem.pw}, "置く数を直しました"); return;
+  }
+  if(t.closest("[data-print]")){ printSheet(); return; }
+  if(t.closest("[data-copyzan]")){
+    const txt = sale.items.map(i=>i.n+"\t"+i.left).join("\n");
+    try{ await navigator.clipboard.writeText(txt); toast("パンの名前と残りをコピーしました"); }catch(_){ toast("コピーできませんでした"); }
+    return;
+  }
+  if(t.closest("[data-home]")){ e.preventDefault(); location.hash = "#admin"; return; }
+  if(t.closest("[data-new]")){
+    const items = parseItems($("ni").value), place = $("np").value.trim(), date = $("nd").value;
+    if(!place || !date || !items.length){ toast("事業所・日・パンを入れてください"); return; }
+    if(!await ask(`<p style="margin:0"><b>${esc(place)}</b>　${esc(jd(date))}<br>${items.length}品・${items.reduce((s,x)=>s+x.q,0)}個で作りますか？</p>`, "作る")) return;
+    wait(true);
+    try{ const j = await call("ad_new", {place, date, items, pw:mem.pw}); sale = j.sale; SID = sale.id; history.replaceState(null, "", "#admin." + SID); err = ""; toast("作りました。「QRの用紙を印刷」で印刷できます"); }
+    catch(x){ err = x.message; }
+    wait(false); render(); return;
+  }
+  const cp = t.closest("[data-copy]"); if(cp){ try{ await navigator.clipboard.writeText(cp.dataset.copy); toast("コピーしました"); }catch(_){ toast("コピーできませんでした"); } return; }
+  if(t.closest("[data-done]")){ $("ov").hidden = true; return; }
+});
+document.addEventListener("change", e => {
+  if(e.target.name==="pay"){ pay = e.target.value; }
+  if(e.target.id==="ni"){ const L = parseItems(e.target.value); $("nprev").innerHTML = L.length ? `<p class="note">${L.length}品・${L.reduce((s,x)=>s+x.q,0)}個：${esc(L.map(x=>x.n+" "+x.p+"円×"+x.q).join("、"))}</p>` : ""; }
+});
+document.addEventListener("input", e => {
+  if(e.target.id==="nm"){ if(proxy) proxyName = e.target.value; else { mem.name = e.target.value; save(); } }
+});
+async function act(a, data, msg){
+  wait(true);
+  try{ const j = await call(a, data); if(j.sale) sale = j.sale; err = ""; if(msg) toast(msg); }
+  catch(x){ err = x.message; }
+  wait(false); clampCart(); render();
+}
+
+/* ---------- 買う ---------- */
+$("b-buy").addEventListener("click", async () => {
+  if(busy || !count()) return;
+  const name = (proxy ? proxyName : (mem.name||"")).trim();
+  if(!name){ toast("お名前を入れてください"); $("nm") && $("nm").focus(); return; }
+  if(!pay){ toast("払い方を選んでください"); return; }
+  const ids = Object.keys(cart).filter(i=>cart[i]>0), list = ids.map(i=>({i:+i, q:cart[i]}));
+  const ok = await ask(`<p style="margin:0 0 6px"><b>${esc(name)}</b> さん</p>${ids.map(i=>`<div>${esc(sale.items[i].n)} × ${cart[i]}</div>`).join("")}
+    <p style="margin:8px 0 0"><b>${yen(sum())}</b>（${esc(pay)}）<br>これで買いますか？</p>`, "買う");
+  if(!ok) return;
+  wait(true);
+  try{
+    const j = await call("buy", Object.assign({id:sale.id, name, pay, list}, proxy ? auth() : MODE==="admin" ? auth() : {}));
+    if(!proxy && MODE==="buy"){ (mem.mine[sale.id] = mem.mine[sale.id] || []).push(j.pid); save(); }
+    const tot = sum(), p = pay; cart = {}; err = "";
+    if(MODE==="buy"){ await load(); } else { sale = j.sale; if(MODE==="admin") await load(); }
+    wait(false); if(proxy){ proxyName = ""; }
+    render();
+    $("ovc").innerHTML = `<h2 style="margin-top:0">買いました</h2><p>${esc(name)} さん　<b>${yen(tot)}</b></p>` +
+      (p==="現金" ? `<p>窓口のご担当に <b>${yen(tot)}</b> をお渡しください。</p>`
+        : `<p>PayPay で <b>${yen(tot)}</b> を送金してください。${sale.paypay?`<br>送金先 ID：<b>${esc(sale.paypay)}</b> <button type="button" class="btn sm" data-copy="${esc(sale.paypay)}">IDをコピー</button>`:""}<br><span class="note">メッセージにお名前を入れてください。パンを届けた日は、ひまわりの職員のQRコードで払うこともできます。</span></p>`) +
+      `<p class="note">パンが届いたら、買ったパンを受け取ってください。取り消しは、ひまわりへ LINE かお電話で。</p><div class="row" style="justify-content:flex-end"><button type="button" class="btn main" data-done="1">とじる</button></div>`;
+    $("ov").hidden = false;
+  }catch(x){ wait(false); err = x.message; await load(); render(); toast(x.message); }
+});
+
+/* ---------- はじめ ---------- */
+window.addEventListener("hashchange", () => location.reload());
+render();
+if(MODE!=="none" && !(MODE==="admin" && !mem.pw)) load();
+// 開いている間は、30秒ごとに残りを新しくする（何か入力している最中はしない）
+setInterval(() => { const ae = document.activeElement; if(document.hidden || busy || !$("ov").hidden || editPid || (ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName))) return; if(MODE==="buy" || MODE==="mado") load(true); }, 30000);
+// 最初の1回が遅い（Apps Script が眠っている）ので、開いたらすぐ起こしておく
+if(API) fetch(API).catch(()=>{});
+})();
+</script>
+</body></html>
