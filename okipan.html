@@ -172,7 +172,7 @@ function cartBox(){
     <button type="button" class="qbtn" data-dec="${i}" aria-label="へらす">−</button><span><b>${cart[i]}</b>個</span></div>`).join("")}</div>`;
 }
 function payBox(){
-  const pp = sale.paypay ? `PayPay ID「<b>${esc(sale.paypay)}</b>」に送金` : "PayPay で送金";
+  const pp = sale.paytel ? `携帯番号「<b>${esc(sale.paytel)}</b>」${sale.paypay?`か、PayPay ID「<b>${esc(sale.paypay)}</b>」`:""}に送金` : sale.paypay ? `PayPay ID「<b>${esc(sale.paypay)}</b>」に送金` : "PayPay で送金";
   return `<div class="box"><span class="q" style="font-weight:700">払い方</span><div class="opt" role="radiogroup" aria-label="払い方">
     <label><input type="radio" name="pay" value="現金" ${pay==="現金"?"checked":""}><span><b>現金</b><br><span class="note">窓口のご担当にお渡しください</span></span></label>
     <label><input type="radio" name="pay" value="PayPay" ${pay==="PayPay"?"checked":""}><span><b>PayPay</b><br><span class="note">${pp}。パンを届けた日は、ひまわりの職員の PayPay のQRコードで払うこともできます</span></span></label></div></div>`;
@@ -303,7 +303,7 @@ function printSheet(){
   <div class="pp"><div class="qr">${qrSvg(urlBuy())}</div><div>
     <div class="who">${pl} 様　${d} お届け</div><h3>置きパンは、スマホで買えます</h3>
     <ol><li>スマホのカメラで、左のQRコードを読む</li><li>お名前を入れて、ほしいパンを押す（残りの数が出ます）</li><li>払い方（現金・PayPay）を選んで「買う」</li>
-    <li>現金は窓口のご担当へ。PayPay は画面に出るIDへ送金してください</li></ol>
+    <li>現金は窓口のご担当へ。PayPay は画面に出る携帯番号かIDへ送金してください</li></ol>
     <p class="small">お届けの前から買えます（窓口のご担当が受付を始めてから）。届いたら、買ったパンを受け取ってください。スマホがない方は、窓口のご担当にお願いしてください。取り消しや数の変更は、ひまわりへ LINE かお電話で。</p>
     <p class="small">あけぼの園　ひまわりパン</p></div></div>
   <div class="cut">✂ ― ― ― ― ― ― 窓口のご担当の方へ（この下は皆さまに回さず、お手元に） ― ― ― ― ― ―</div>
@@ -400,7 +400,7 @@ $("b-buy").addEventListener("click", async () => {
     render();
     $("ovc").innerHTML = `<h2 style="margin-top:0">買いました</h2><p>${esc(name)} さん　<b>${yen(tot)}</b></p>` +
       (p==="現金" ? `<p>窓口のご担当に <b>${yen(tot)}</b> をお渡しください。</p>`
-        : `<p>PayPay で <b>${yen(tot)}</b> を送金してください。${sale.paypay?`<br>送金先 ID：<b>${esc(sale.paypay)}</b> <button type="button" class="btn sm" data-copy="${esc(sale.paypay)}">IDをコピー</button>`:""}<br><span class="note">メッセージにお名前を入れてください。パンを届けた日は、ひまわりの職員のQRコードで払うこともできます。</span></p>`) +
+        : `<p>PayPay で <b>${yen(tot)}</b> を送金してください。${sale.paytel?`<br>送金先 携帯番号：<b>${esc(sale.paytel)}</b> <button type="button" class="btn sm" data-copy="${esc(sale.paytel.replace(/\D/g,""))}">番号をコピー</button>`:""}${sale.paypay?`<br>${sale.paytel?"または ID":"送金先 ID"}：<b>${esc(sale.paypay)}</b> <button type="button" class="btn sm" data-copy="${esc(sale.paypay)}">IDをコピー</button>`:""}<br><span class="note">メッセージにお名前を入れてください。パンを届けた日は、ひまわりの職員のQRコードで払うこともできます。</span></p>`) +
       `<p class="note">パンが届いたら、買ったパンを受け取ってください。取り消しは、ひまわりへ LINE かお電話で。</p><div class="row" style="justify-content:flex-end"><button type="button" class="btn main" data-done="1">とじる</button></div>`;
     $("ov").hidden = false;
   }catch(x){ wait(false); err = x.message; await load(); render(); toast(x.message); }
