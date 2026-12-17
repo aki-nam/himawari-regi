@@ -105,7 +105,7 @@ const H = (location.hash||"").replace(/^#/,"").split(".");
 const MODE = H[0]==="b" ? "buy" : H[0]==="m" ? "mado" : H[0]==="admin" ? "admin" : "none";
 let SID = (MODE==="admin" ? H[1] : H[1]) || "", MKEY = MODE==="mado" ? (H[2]||"") : "";
 
-let sale = null, cart = {}, pay = "", busy = false, err = "", adminList = null, view = "", editPid = "", editList = {}, proxy = false, proxyName = "";
+let sale = null, cart = {}, pay = "", busy = false, err = "", adminList = null, view = "", editPid = "", editList = {}, proxy = false, proxyName = "", showHid = false;
 
 /* ---------- 受け口とやりとり ---------- */
 async function call(a, data){
@@ -258,7 +258,7 @@ function render(){
 
 /* ---------- ひまわりの画面 ---------- */
 function adminHome(){
-  const L = adminList || [];
+  const A = adminList || [], nh = A.filter(s=>s.hide).length, L = A.filter(s=>!!s.hide===showHid);
   return `<h2>新しい置きパンを作る</h2><div class="box">
     <label class="q" for="np">事業所</label><input type="text" id="np" placeholder="例：寺本エンジニアリング">
     <label class="q" for="nd" style="margin-top:8px">お届けの日</label><input type="date" id="nd">
@@ -267,7 +267,8 @@ function adminHome(){
     <p class="note" style="margin:4px 0 0">1行に「名前　値段　数」。Excel からそのまま貼れます。</p>
     <div id="nprev"></div>
     <div class="row" style="margin-top:8px"><button type="button" class="btn main" data-new="1">作る</button></div></div>
-    <h2>これまでの置きパン</h2>${L.length ? `<div class="box"><table><tr><th>日</th><th>事業所</th><th>状態</th><th>件数</th></tr>${L.map(s=>`<tr><td>${esc(jd(s.date))}</td><td><a href="#admin.${esc(s.id)}">${esc(s.place)}</a></td><td>${esc(s.status)}</td><td class="n">${s.n}</td></tr>`).join("")}</table></div>` : `<p class="note">まだありません。</p>`}
+    <h2>${showHid ? "一覧から消した置きパン" : "これまでの置きパン"}</h2>${L.length ? `<div class="box"><table><tr><th>日</th><th>事業所</th><th>状態</th><th>件数</th><th></th></tr>${L.map(s=>`<tr><td>${esc(jd(s.date))}</td><td><a href="#admin.${esc(s.id)}">${esc(s.place)}</a></td><td>${esc(s.status)}</td><td class="n">${s.n}</td><td class="n"><button type="button" class="btn sm" data-hide="${esc(s.id)}" data-v="${s.hide?0:1}">${s.hide?"一覧にもどす":"消す"}</button></td></tr>`).join("")}</table></div>` : `<p class="note">ありません。</p>`}
+    ${showHid || nh ? `<p><button type="button" class="btn sm" data-showhid="1">${showHid ? "← 一覧にもどる" : "消したものを見る（"+nh+"件）"}</button></p>` : ""}
     <p class="note" style="margin-top:16px"><button type="button" class="btn sm" data-logout="1">合いことばを忘れさせる</button></p>`;
 }
 function parseItems(t){
@@ -323,6 +324,15 @@ document.addEventListener("click", async e => {
   const dec = t.closest("[data-dec]"); if(dec){ const i = +dec.dataset.dec; cart[i]--; if(cart[i]<=0) delete cart[i]; render(); return; }
   if(t.closest("[data-reload]")){ wait(true, "読み込んでいます…"); await load(); wait(false); render(); return; }
   if(t.closest("[data-pw]")){ mem.pw = $("pw").value.trim(); save(); wait(true,"確かめています…"); await load(); wait(false); render(); return; }
+  if(t.closest("[data-showhid]")){ showHid = !showHid; render(); return; }
+  const hd = t.closest("[data-hide]"); if(hd){
+    const s = (adminList||[]).find(x=>x.id===hd.dataset.hide), v = hd.dataset.v==="1"; if(!s) return;
+    if(v && !await ask(`<p style="margin:0"><b>${esc(s.place)}</b>　${esc(jd(s.date))}<br>一覧から消しますか？${s.status!=="終了" ? `<br><b class="err">まだ「${esc(s.status)}」です。終わりにして消します（もう買えなくなります）。</b>` : ""}<br><span class="note">台帳の記録は残ります。「消したものを見る」からもどせます。</span></p>`, "消す")) return;
+    wait(true);
+    try{ const j = await call("ad_hide", {id:s.id, v, pw:mem.pw}); adminList = j.sales; err = ""; if(!adminList.some(x=>x.hide)) showHid = false; toast(v ? "一覧から消しました" : "一覧にもどしました"); }
+    catch(x){ err = x.message; }
+    wait(false); render(); return;
+  }
   if(t.closest("[data-logout]")){ delete mem.pw; save(); render(); return; }
   const px = t.closest("[data-proxy]"); if(px){ proxy = px.dataset.proxy==="1"; cart = {}; pay = ""; proxyName = ""; render(); return; }
   if(t.closest("[data-open]")){
