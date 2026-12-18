@@ -315,6 +315,33 @@ function destBlock(){
       <div class="dchips">${(f.choices||[]).map(c=>`<button type="button" data-pre="${esc(c)}" aria-pressed="${!!(s && s.kind==="pre" && s.label===c)}">${esc(c)}</button>`).join("")}</div></details>
     ${hasKineya()?`<div class="dchips" style="margin-top:8px"><button type="button" data-kineya="1">喜ね舎の会場で受け取る（出店日）</button></div>`:""}</div>`;
 }
+/* ---------- 課・フロア（県庁・市役所などの庁舎だけ） ----------
+   お届け先の名前に KA_RE の言葉が入っているときだけ、課・フロアとお支払いのしかたを聞く。
+   連絡欄の頭に「【課・フロア】6階／総務課」「【お支払い】課でまとめて（代表：山田）」または「【お支払い】個人で」と書く。
+   Excel（予約_現金受付）の「課・フロアごとの集計」がこの2つを読む */
+const KA_RE = /県庁|市役所|町役場|村役場|役場|庁舎|市庁/;
+const PAY_GROUP = "課でまとめて", PAY_SELF = "個人で";
+let ka = Object.assign({ka:"", floor:"", pay:"", rep:""}, mem.__ka||{});
+function needKa(){ const s = destSel(); return !!(s && s.label && KA_RE.test(s.label)); }
+function kaTag(){
+  if(!needKa()) return "";
+  const pay = ka.pay===PAY_GROUP ? PAY_GROUP + (ka.rep.trim() ? `（代表：${ka.rep.trim()}）` : "") : ka.pay===PAY_SELF ? PAY_SELF + "（受け取りのとき）" : "";
+  return `【課・フロア】${ka.floor.trim()}／${ka.ka.trim()}\n【お支払い】${pay}`;
+}
+function kaBlock(){
+  if(!needKa()) return "";
+  const r = (v, t, sub) => `<label><input type="radio" name="r-kapay" data-ka="pay" value="${v}" ${ka.pay===v?"checked":""}><span>${t}${sub?`<br><small class="note">${sub}</small>`:""}</span></label>`;
+  return `<div><label class="q" for="ka-ka">課の名前<span class="req">必須</span></label>
+      <input type="text" id="ka-ka" data-ka="ka" value="${esc(ka.ka)}" placeholder="例：総務課" autocomplete="off"></div>
+    <div><label class="q" for="ka-floor">フロア（何階）<span class="req">必須</span></label>
+      <input type="text" id="ka-floor" data-ka="floor" value="${esc(ka.floor)}" placeholder="例：6階" autocomplete="off"></div>
+    <div><span class="q" style="font-weight:700">お支払いのしかた<span class="req">必須</span></span>
+      <div class="opt" role="radiogroup" aria-label="お支払いのしかた">
+        ${r(PAY_GROUP, "課でまとめて（代表の方が集めてお支払い）", "課の分をまとめて受け取り、代表の方がまとめてお支払いします")}
+        ${r(PAY_SELF, "個人で（受け取りのときに自分でお支払い）", "")}</div>
+      ${ka.pay===PAY_GROUP?`<input type="text" data-ka="rep" value="${esc(ka.rep)}" placeholder="代表の方のお名前（分かれば）" style="margin-top:6px" aria-label="代表の方のお名前">`:""}
+      <p class="note" style="margin:4px 0 0">お支払いは、現金か、受け取りの場のQRコード決済（PayPay）です。</p></div>`;
+}
 // 入れたままの名前を、お届け先に決める（一覧と同じ名前なら事業所）
 function commitDestName(){
   const q = destQ.trim(); if(!q) return false;
@@ -532,7 +559,7 @@ function renderInfo(){
        ${isShoku(b) ? sliceBlock(b) : ""}</div>`).join("")}</div>
      <div class="total"><span>合計（税込）</span><span class="v">${yen(total())}</span></div></div>
     <h2>お届け先・お名前</h2>
-    <div class="box fields"><div>${destBlock()}</div>${dateField()}${shown.map(optField).join("")}
+    <div class="box fields"><div>${destBlock()}</div>${dateField()}${kaBlock()}${shown.map(optField).join("")}
       ${fields.lineNote && recvIs(/LINE/)?`<div class="err"><b>${esc(fields.lineNote.title)}</b><p class="note" style="margin:4px 0 0">${esc(fields.lineNote.help)}</p></div>`:""}
       <p class="note">お届け先・お名前・お届け時間・受け取り方法は、次から入れなくてよいように、このスマホに覚えます。<br>途中でやめるときは、そのまま画面を閉じてください（【予約する】を押すまで送られません）。</p></div>
     <div id="msgbox"></div>`;
@@ -565,6 +592,7 @@ function collect(){
     // どちらの予約から来たか事務所で分かるように、連絡欄の頭に印を付ける
     if(f.kind==="msg" && dateMode==="late" && chosenDate()) v = (v?v+"\n":"") + "【締め切り後のご依頼】予約忘れ（ご用意できるか確認）";
     if(f.kind==="msg" && dateMode==="other") v = (v?v+"\n":"") + "【決まった日以外】理由：" + dateReason.trim();
+    if(f.kind==="msg" && kaTag()) v = kaTag() + (v?"\n"+v:"");
     if(f.kind==="msg") v = "（らくらく予約）" + (v?"\n"+v:"");
     if(v) ans[f.id]=v; else if(f.required) miss.push(`「${f.title.replace(/^[\s「]+|[」\s]+$/g,"")}」を入れてください`);
     if(f.kind==="mail" && v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) miss.push("メールアドレスの形を確かめてください");
@@ -574,6 +602,11 @@ function collect(){
   if(!count()) miss.push("パンを選んでください");
   if(dateMode==="other" && !dateReason.trim()) miss.push("決まった日以外を希望する理由を書いてください");
   const ds = destSel(); if(fieldOf("dest") && (!ds || !ds.label) && !miss.some(x=>/お届け先/.test(x))) miss.push("「お届け先」を選んでください");
+  if(needKa()){
+    if(!ka.ka.trim()) miss.push("「課の名前」を入れてください");
+    if(!ka.floor.trim()) miss.push("「フロア（何階）」を入れてください");
+    if(!ka.pay) miss.push("「お支払いのしかた」を選んでください");
+  }
   return {ans, miss};
 }
 async function send(){
@@ -584,7 +617,9 @@ async function send(){
     const res = await fetch(API, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify({answers:ans})});
     const j = await res.json();
     if(!j.ok) throw new Error(j.msg||"受け付けられませんでした");
-    fields.forEach(f=>{ if(!["date","msg"].includes(f.kind)){ mem[f.title]=vals[f.id]; if(vals[f.id]==="__other") mem[f.title+"_o"]=vals[f.id+"_o"]; } }); remember();
+    fields.forEach(f=>{ if(!["date","msg"].includes(f.kind)){ mem[f.title]=vals[f.id]; if(vals[f.id]==="__other") mem[f.title+"_o"]=vals[f.id+"_o"]; } });
+    if(needKa()) mem.__ka = {ka:ka.ka, floor:ka.floor, pay:ka.pay, rep:ka.rep};
+    remember();
     renderDone(ans);
   }catch(e){
     sending = false; render();
@@ -601,11 +636,13 @@ function renderDone(ans){
   const lineText = ["らくらく予約で注文しました。",
     name ? `お名前：${name}` : "", lname && lname!==name ? `LINEのお名前：${lname}` : "",
     when ? `お届け日：${when}` : "", ds && ds.label ? `お届け先：${ds.label}` : "",
+    kaTag() ? kaTag().replace(/【([^】]+)】/g, "$1：") : "",
     ...L.map(b=>`・${b.name}${sub(b)?`（${sub(b)}）`:""} ${cart[b.id]}個`),
     `合計 ${yen(total())}（税込）`, "明細をお願いします。"].filter(Boolean).join("\n");
   $("app").innerHTML = `<div class="box done">
      <h2 style="margin-top:0">ご予約を受け付けました</h2>
      <p>${esc(when)}　${esc(name)} 様</p>
+     ${kaTag() ? `<p class="note" style="margin-top:-4px">${esc(kaTag().replace(/【([^】]+)】/g, "$1：")).replace(/\n/g,"<br>")}</p>` : ""}
      <div class="lines">${L.map(b=>`<div class="line"><div>${esc(b.name)}${sub(b)?`<small>${esc(sub(b))}</small>`:""}</div><div>${cart[b.id]}個</div><div class="amt">${yen(b.price*cart[b.id])}</div></div>`).join("")}</div>
      <div class="total"><span>合計（税込）</span><span class="v">${yen(total())}</span></div>
      <p class="note">この画面を残しておくときは、スクリーンショットを撮ってください。明細は、選んだ方法（メール／LINE）でお送りします。</p>
@@ -656,6 +693,8 @@ document.addEventListener("click", e=>{
 function onField(e){
   const id = e.target.id;
   if(id==="date-reason"){ dateReason = e.target.value; return; }
+  const kk = e.target.dataset && e.target.dataset.ka;
+  if(kk){ ka[kk] = e.target.value; if(e.type==="change" && e.target.type==="radio") render(); return; }
   if(id==="dest-name"){
     destQ = e.target.value;
     // 一覧と同じ名前を全部入れたときは、そのまま決める
