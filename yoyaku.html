@@ -478,7 +478,7 @@ function availability(b, dt){
   // 「12月で終わる予定です」：その月の末日より後の日は選べない（2026-12-21）
   m = b.help.match(/(\d{1,2})月で終わる/);
   if(m){ const em = Number(m[1]); let y = dt.getFullYear(); if(em > dt.getMonth()+1+6) y--; const end = new Date(y, em, 0);
-    if(dt > end) return {ok:false, why:em+"月で終わりました"}; }
+    if(dt > end) return {ok:false, why:em+"月で終わり"}; }
   m = b.help.match(/(\d{1,2})月(\d{1,2})日から/);
   if(m){ const from = new Date(dt.getFullYear(), Number(m[1])-1, Number(m[2])); if(from - dt > 200*86400000) from.setFullYear(from.getFullYear()-1); else if(dt - from > 200*86400000) from.setFullYear(from.getFullYear()+1); if(dt < from) return {ok:false, why:m[1]+"月"+m[2]+"日からのお届け"}; }
   return {ok:true};
