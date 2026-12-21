@@ -371,6 +371,37 @@ function valOfDay(d){ const f = fieldOf("date"); return ((f&&f.choices)||[]).fin
 const sameDay = (a, b) => { const x = dateOf(a), y = b instanceof Date ? b : dateOf(b); return !!(x && y && keyOf(x)===keyOf(y)); };
 function nextDay(){ return ""; }
 // 締め切りを過ぎたけれど、まだ来ていない、その事業所の日（明日から。予約を忘れたときのご依頼に使う）
+/* ---------- 持ち込むパンの残り（置きパンの受け口に、ひまわりが持ち込む数を送ってある。2026-12-21） ----------
+   送ってある日：持ち込むパンだけを、残りの数まで選べる。予約するとき残りから引く（売り切れなら断られる）
+   送っていない日：今までどおり、どのパンでも頼める（ご用意できるか、ひまわりで確かめる） */
+const OKI_API = "https://script.google.com/macros/s/AKfycbzMkUxrTjRkPDVZLDO0xXLa3jhPAY_zlVv0o6sX0P8bsnzJTCrvxcCE4YS9W0cy-auxcA/exec";
+let mk = {key:"", sale:null, loading:false, err:""};
+const bnk = s => String(s||"").normalize("NFKC").replace(/\s+/g,"").replace(/\d+円?$/,"").toLowerCase();
+const ymd = d => d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+async function okiCall(a, data){
+  const r = await fetch(OKI_API, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify(Object.assign({a}, data||{}))});
+  const j = await r.json(); if(!j.ok) throw new Error(j.err||"うまくいきませんでした"); return j;
+}
+function mkWant(){ const s = destSel(), d = chosenDate(); return dateMode==="late" && s && s.label && d ? s.label+"|"+ymd(d) : ""; }
+async function mkLoad(force){
+  const k = mkWant(); if(!k){ mk = {key:"", sale:null, loading:false, err:""}; return; }
+  if(k===mk.key && !force) return;
+  mk = {key:k, sale:null, loading:true, err:""}; render();
+  try{ const [place, date] = k.split("|"), j = await okiCall("mk_find", {place, date}); if(mk.key===k) mk.sale = j.sale; }
+  catch(e){ if(mk.key===k) mk.err = e.message; }
+  if(mk.key===k){ mk.loading = false; clampMk(); render(); }
+}
+const mkOn = () => dateMode==="late" && !!mk.sale && mk.key===mkWant();
+function mkItem(b){ return mkOn() ? (mk.sale.items.find(it=>bnk(it.n)===bnk(b.name)) || null) : null; }
+function clampMk(){ if(!mkOn()) return; breads.forEach(b=>{ const it = mkItem(b), q = cart[b.id]||0; if(!q) return; const mx = it ? Math.max(0, it.left) : 0; if(q>mx){ if(mx) cart[b.id]=mx; else delete cart[b.id]; } }); }
+function mkBox(){
+  if(dateMode!=="late" || !mkWant()) return "";
+  if(mk.loading) return `<div class="wk">持ち込むパンと残りの数を読んでいます…</div>`;
+  if(mk.err) return `<div class="wk">持ち込むパンの残りを読めませんでした（${esc(mk.err)}）。このまま予約すると、ご用意できるか、ひまわりで確かめてご連絡します。</div>`;
+  if(!mk.sale) return `<div class="wk">この日の持ち込むパンの数は、まだ決まっていません。このまま予約すると、ご用意できるか、ひまわりで確かめてご連絡します。</div>`;
+  if(!mk.sale.open) return `<div class="wk"><b>この日の持ち込むパンのご予約は締め切りました（前日まで）。</b>当日、販売の場でお選びください。</div>`;
+  return `<div class="wk"><b>この日に持ち込むパンから選べます。</b>「残り」は、ほかの方のご予約で減ります。予約すると、その数を取っておきます。<button type="button" class="btn sm" data-mkreload="1" style="margin-left:6px">残りを最新にする</button></div>`;
+}
 function lateDays(s){
   const on = s.kind==="office" ? s.office.days : kineya, now = today0();
   return Object.keys(on).map(dayOfKey).filter(dt=>dt > now && !canOrder(dt) && saleDay(dt)).sort((a,b)=>a-b);
@@ -497,6 +528,7 @@ function dateField(){
 function renderPick(){
   const dt = chosenDate();
   let list = breads.filter(b=>catFilter==="すべて"||b.cat===catFilter);
+  if(mkOn()) list = list.filter(b=>mkItem(b));   // 持ち込むパンだけ
   const w = todayWk();
   $("app").innerHTML = `${notices.map(n=>`<div class="notice" role="note"><b>${esc(n.title)}</b>${esc(n.help)}</div>`).join("")}
     <div class="box">${destBlock()}${dateField()}${weekly && dt ? (w ? `<div class="wk wkbox"><b>この日の週替わり</b><dl>
@@ -504,13 +536,18 @@ function renderPick(){
         <dt>ピザパン</dt><dd>${esc(w.pizza||"なし")}</dd><dt>調理パン</dt><dd>${esc(w.chori||"なし")}</dd></dl></div>`
       : isKineya(dt) ? "" : `<div class="wk note wkbox">この日は、週替わりのパン（サンドイッチ・ピザパン・調理パン）はありません。</div>`) : ""}
       ${isKineya(dt) ? `<div class="wk"><b>この日は喜ね舎でのパン販売です</b><br>お受け取りは喜ね舎の会場で、午前中です。会場で受け取るときは、お届け先で「喜ね舎の会場で受け取る」を選んでください。食パン・ドーナツ・手作りサンドイッチは、この日はご予約できません。</div>` : ""}</div>
+    ${mkBox()}
     <h2 class="pickh">パンを選ぶ</h2>
     <div class="chips"><button type="button" class="cmp" data-compact="1" aria-pressed="${!!mem.__compact}">${mem.__compact?"▼ 上を出す":"▲ 上を隠す"}</button>${["すべて",...CATS].map(k=>`<button type="button" data-cat="${k}" aria-pressed="${k===catFilter}">${k}</button>`).join("")}</div>
-    <div class="grid">${list.map(b=>{ const a=availability(b,dt), q=cart[b.id]||0, wt=b.wk&&a.ok?wkText(b,w):"";
+    <div class="grid">${list.map(b=>{ let a=availability(b,dt); const q=cart[b.id]||0, wt=b.wk&&a.ok?wkText(b,w):"", mi=mkItem(b);
+      if(mi && a.ok && mi.left-q<=0 && !q) a = {ok:false, why:"売り切れ"};
+      if(mi && a.ok) a = Object.assign({}, a, {left:mi.left-q});
       return `<button type="button" class="item${a.ok?"":" off"}" data-add="${b.id}" data-cat="${b.cat}" ${a.ok?"":`aria-disabled="true"`}>
         <span class="nm">${esc(b.name)}</span><span class="pr">${yen(b.price)}</span>
         ${wt?`<span class="hp">${esc(wt)}</span>`:b.help && !/^5個以上/.test(b.help)?`<span class="hp">${esc(a.ok?(isShoku(b)?"6枚切り以外は、次の画面で切り方を選べます（8枚まで）":b.help):a.why)}</span>`:(a.ok?"":`<span class="hp">${esc(a.why)}</span>`)}
+        ${a.left!=null?`<span class="hp"><b>残り ${a.left}個</b></span>`:""}
         ${q?`<span class="badge">${q}</span>`:""}</button>`; }).join("")}</div>
+    ${mkOn() && !list.length ? `<p class="note">この分類には、持ち込むパンがありません。</p>` : ""}
     <p class="note">数をへらすときは「次へ」の画面で − を押します。5個以上もそのまま押せます（連絡欄に自動で書きます）。</p>`;
 }
 const USUAL_TIME = "いつもの時間";
@@ -590,7 +627,7 @@ function collect(){
     if(f.kind==="msg" && sand) v = (v?v+"\n":"") + sand;
     if(f.kind==="msg" && extra.length) v = (v?v+"\n":"") + "【5個以上の数】" + extra.join("、");
     // どちらの予約から来たか事務所で分かるように、連絡欄の頭に印を付ける
-    if(f.kind==="msg" && dateMode==="late" && chosenDate()) v = (v?v+"\n":"") + "【持ち込みパンの予約】前日まで（持ち込む数の範囲でご用意）";
+    if(f.kind==="msg" && dateMode==="late" && chosenDate()) v = (v?v+"\n":"") + (mkOn() ? "【持ち込みパンの予約】前日まで（スマホの残りから取り置き済み）" : "【持ち込みパンの予約】前日まで（持ち込む数の範囲でご用意）");
     if(f.kind==="msg" && dateMode==="other") v = (v?v+"\n":"") + "【決まった日以外】理由：" + dateReason.trim();
     if(f.kind==="msg" && kaTag()) v = kaTag() + (v?"\n"+v:"");
     if(f.kind==="msg") v = "（らくらく予約）" + (v?"\n"+v:"");
@@ -600,6 +637,8 @@ function collect(){
   if(recvIs(/メール/) && fieldOf("mail") && !answerOf(fieldOf("mail"))) miss.push("明細をメールで受け取るときは、メールアドレスを入れてください");
   if(recvIs(/LINE/) && fieldOf("line") && !answerOf(fieldOf("line"))) miss.push("LINEで受け取るときは、LINEのお名前を入れてください");
   if(!count()) miss.push("パンを選んでください");
+  if(mkOn()) breads.forEach(b=>{ if(cart[b.id] && !mkItem(b)) miss.push(`「${b.name}」は、この日は持ち込みません。数を0にしてください`); });
+  if(dateMode==="late" && mkWant() && mk.loading) miss.push("持ち込むパンの残りを読んでいます。少し待ってから、もう一度押してください");
   if(dateMode==="other" && !dateReason.trim()) miss.push("決まった日以外を希望する理由を書いてください");
   const ds = destSel(); if(fieldOf("dest") && (!ds || !ds.label) && !miss.some(x=>/お届け先/.test(x))) miss.push("「お届け先」を選んでください");
   if(needKa()){
@@ -613,15 +652,27 @@ async function send(){
   const {ans, miss} = collect();
   if(miss.length){ showErr(miss.map(esc).join("<br>")); return; }
   sending = true; render();
+  // 持ち込むパンの数が送ってある日は、先に残りから取っておく（売り切れなら、ここで止める）
+  let held = null;
+  if(mkOn()){
+    if(!mk.sale.open){ sending = false; render(); showErr("この日の持ち込むパンのご予約は締め切りました（前日まで）。"); return; }
+    const who = fields.filter(f=>f.kind==="other" && /お名前/.test(f.title)).map(answerOf).join(" ").trim() || "（お名前なし）";
+    const list = breads.filter(b=>cart[b.id]).map(b=>({n: mkItem(b) ? mkItem(b).n : b.name, q: cart[b.id]}));
+    try{ const j = await okiCall("mk_buy", {id: mk.sale.id, name: (kaTag() ? ka.ka.trim()+" " : "") + who, list, memo: destSel().label});
+      held = j.pid; mk.sale = Object.assign(j.sale, {open: mk.sale.open, until: mk.sale.until}); }
+    catch(e){ sending = false; await mkLoad(true); clampMk(); render(); showErr(`${esc(e.message||e)}<br>残りに合わせて数を直しました。確かめて、もう一度【予約する】を押してください。`); return; }
+  }
   try{
     const res = await fetch(API, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify({answers:ans})});
     const j = await res.json();
-    if(!j.ok) throw new Error(j.msg||"受け付けられませんでした");
+    if(!j.ok){ if(held){ okiCall("mk_cancel", {id: mk.sale.id, pid: held}).catch(()=>{}); held = null; } throw new Error(j.msg||"受け付けられませんでした"); }
     fields.forEach(f=>{ if(!["date","msg"].includes(f.kind)){ mem[f.title]=vals[f.id]; if(vals[f.id]==="__other") mem[f.title+"_o"]=vals[f.id+"_o"]; } });
     if(needKa()) mem.__ka = {ka:ka.ka, floor:ka.floor, pay:ka.pay, rep:ka.rep};
     remember();
     renderDone(ans);
   }catch(e){
+    // 予約が届かなかったので、取っておいた持ち込みパンをもどす
+    if(held){ okiCall("mk_cancel", {id: mk.sale.id, pid: held}).then(()=>mkLoad(true)).catch(()=>{}); }
     sending = false; render();
     showErr(`送れませんでした（${esc(e.message||e)}）。<br>電波のよい所で、もう一度【予約する】を押してください。何度もだめなときは <a href="${FORM_URL}">Googleフォーム</a> からご予約ください。`);
     return;
@@ -660,9 +711,14 @@ document.addEventListener("click", e=>{
   const t = e.target;
   if(t.closest("[data-compact]")){ mem.__compact = !mem.__compact; remember(); render(); return; }
   const c = t.closest("[data-cat]"); if(c && c.tagName==="BUTTON" && !c.classList.contains("item")){ catFilter=c.dataset.cat; render(); return; }
-  const a = t.closest("[data-add]"); if(a){ if(a.classList.contains("off")) return; cart[a.dataset.add]=(cart[a.dataset.add]||0)+1; render(); return; }
+  if(t.closest("[data-mkreload]")){ mkLoad(true); return; }
+  const a = t.closest("[data-add]"); if(a){ if(a.classList.contains("off")) return;
+    { const b = breads.find(x=>String(x.id)===a.dataset.add), mi = b && mkItem(b); if(mi && (cart[a.dataset.add]||0) >= mi.left) return; }   // 残りまで
+    cart[a.dataset.add]=(cart[a.dataset.add]||0)+1; render(); return; }
   const inc = t.closest("[data-inc]"), dec = t.closest("[data-dec]");
-  if(inc){ cart[inc.dataset.inc]++; render(); return; }
+  if(inc){ const b = breads.find(x=>String(x.id)===inc.dataset.inc), mi = b && mkItem(b);
+    if(mi && cart[inc.dataset.inc] >= mi.left){ showErr(`「${esc(b.name)}」は、残りが ${Math.max(0,mi.left)}個です`); return; }
+    cart[inc.dataset.inc]++; render(); return; }
   if(dec){ const k=dec.dataset.dec; cart[k]--; if(cart[k]<=0) delete cart[k]; if(!count()){ step="pick"; } render(); return; }
   const si = t.closest("[data-sinc]"), sd = t.closest("[data-sdec]");
   if(si||sd){ const S=sandState(), k=S.o[Number((si||sd).dataset[si?"sinc":"sdec"])]; if(k==null) return;
@@ -683,7 +739,7 @@ document.addEventListener("click", e=>{
   // 名前を入れたまま「次へ」を押したときも、その名前で決める
   if(t.id==="b-next" && $("dest-name") && destQ.trim()) commitDestName();
   const dm = t.closest("[data-dmode]"); if(dm){ dateMode = dm.dataset.dmode; dateReason = ""; const df=fieldOf("date"); if(df){ delete vals[df.id]; delete vals[df.id+"_o"]; } render(); return; }
-  const lt = t.closest("[data-late]"); if(lt){ const df=fieldOf("date"); if(df){ vals[df.id]="__other"; vals[df.id+"_o"]=lt.dataset.late; } render(); return; }
+  const lt = t.closest("[data-late]"); if(lt){ const df=fieldOf("date"); if(df){ vals[df.id]="__other"; vals[df.id+"_o"]=lt.dataset.late; } render(); mkLoad(); return; }
   const dc = t.closest("[data-date]"); if(dc){ const df=fieldOf("date"); if(df){ const c = dc.dataset.date;
     if((df.choices||[]).includes(c)){ vals[df.id]=c; delete vals[df.id+"_o"]; } else { vals[df.id]="__other"; vals[df.id+"_o"]=c; } } render(); return; }
   if(t.id==="b-next"){ if(step==="pick"){ step="info"; render(); window.scrollTo(0,0); } else send(); }

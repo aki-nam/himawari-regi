@@ -189,14 +189,15 @@ function myBuys(){
     <p class="note">取り消しや数を変えたいときは、ひまわりへ LINE かお電話でご連絡ください。</p>`;
 }
 function buyCard(b, tools){
-  const paid = b.pay==="現金" ? (b.cash ? `<span class="tag ok">現金 受け取り済</span>` : `<span class="tag">現金 まだ</span>`)
+  const cashLike = b.pay!=="PayPay";   // 「受け取りのとき」（持ち込みパンの予約）も現金と同じに扱う
+  const paid = cashLike ? (b.cash ? `<span class="tag ok">${b.pay==="現金"?"現金 ":""}受け取り済</span>` : `<span class="tag">${b.pay==="現金"?"現金 まだ":"受け取りのとき払う"}</span>`)
                               : (b.pp ? `<span class="tag ok">PayPay 確認済</span>` : `<span class="tag">PayPay</span>`);
   let t = "";
   if(tools==="mado" && !b.cancel && b.pay==="現金") t = `<div class="row" style="margin-top:6px"><button type="button" class="btn sm" data-mark="cash" data-pid="${b.pid}" data-v="${b.cash?0:1}">${b.cash?"現金の ✓ を外す":"現金を受け取った ✓"}</button></div>`;
   if(tools==="admin"){
     t = `<div class="row" style="margin-top:6px">${b.cancel ? `<button type="button" class="btn sm" data-cx="${b.pid}" data-v="0">取り消しをもどす</button>` :
       `<button type="button" class="btn sm" data-edit="${b.pid}">数を直す</button><button type="button" class="btn sm" data-cx="${b.pid}" data-v="1">取り消す</button>
-       ${b.pay==="現金" ? `<button type="button" class="btn sm" data-mark="cash" data-pid="${b.pid}" data-v="${b.cash?0:1}">${b.cash?"現金 ✓を外す":"現金 ✓"}</button>`
+       ${cashLike ? `<button type="button" class="btn sm" data-mark="cash" data-pid="${b.pid}" data-v="${b.cash?0:1}">${b.cash?"受け取り ✓を外す":"お金を受け取った ✓"}</button>`
                         : `<button type="button" class="btn sm" data-mark="pp" data-pid="${b.pid}" data-v="${b.pp?0:1}">${b.pp?"PayPay ✓を外す":"PayPay 確認 ✓"}</button>`}`}</div>`;
     if(editPid===b.pid) t += editor(b);
   }
@@ -267,7 +268,7 @@ function adminHome(){
     <p class="note" style="margin:4px 0 0">1行に「名前　値段　数」。Excel からそのまま貼れます。</p>
     <div id="nprev"></div>
     <div class="row" style="margin-top:8px"><button type="button" class="btn main" data-new="1">作る</button></div></div>
-    <h2>${showHid ? "一覧から消した置きパン" : "これまでの置きパン"}</h2>${L.length ? `<div class="box"><table><tr><th>日</th><th>事業所</th><th>状態</th><th>件数</th><th></th></tr>${L.map(s=>`<tr><td>${esc(jd(s.date))}</td><td><a href="#admin.${esc(s.id)}">${esc(s.place)}</a></td><td>${esc(s.status)}</td><td class="n">${s.n}</td><td class="n"><button type="button" class="btn sm" data-hide="${esc(s.id)}" data-v="${s.hide?0:1}">${s.hide?"一覧にもどす":"消す"}</button></td></tr>`).join("")}</table></div>` : `<p class="note">ありません。</p>`}
+    <h2>${showHid ? "一覧から消した置きパン" : "これまでの置きパン"}</h2>${L.length ? `<div class="box"><table><tr><th>日</th><th>事業所</th><th>状態</th><th>件数</th><th></th></tr>${L.map(s=>`<tr><td>${esc(jd(s.date))}</td><td><a href="#admin.${esc(s.id)}">${esc(s.place)}</a>${s.kind?` <span class="tag">${esc(s.kind)}</span>`:""}</td><td>${esc(s.status)}</td><td class="n">${s.n}</td><td class="n"><button type="button" class="btn sm" data-hide="${esc(s.id)}" data-v="${s.hide?0:1}">${s.hide?"一覧にもどす":"消す"}</button></td></tr>`).join("")}</table></div>` : `<p class="note">ありません。</p>`}
     ${showHid || nh ? `<p><button type="button" class="btn sm" data-showhid="1">${showHid ? "← 一覧にもどる" : "消したものを見る（"+nh+"件）"}</button></p>` : ""}
     <p class="note" style="margin-top:16px"><button type="button" class="btn sm" data-logout="1">合いことばを忘れさせる</button></p>`;
 }
