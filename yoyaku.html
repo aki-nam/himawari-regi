@@ -785,9 +785,16 @@ async function load(){
   try{ const c = localStorage.getItem(FKEY), i = c && okInfo(c); if(i){ build(i); render(); shown = c; } }catch(e){}
   const live = API ? fetch(API).then(r=>r.text()) : Promise.reject(new Error("受け口のアドレスがまだ入っていません"));
   live.catch(()=>{});
-  if(!shown){
-    try{ const t = await (await fetch(SNAP + "?v=" + Math.floor(Date.now()/600000), {cache:"no-cache"})).text(), i = okInfo(t); if(i){ build(i); render(); shown = t; } }catch(e){}
-  }
+  // 写し（form.json）はすぐ読める。スマホに残っていた前のメニューより新しければ、受け口を待たずに入れ替える
+  try{
+    const t = await (await fetch(SNAP + "?v=" + Math.floor(Date.now()/600000), {cache:"no-cache"})).text(), i = okInfo(t);
+    if(i && t !== shown){
+      const first = !shown;
+      build(i); shown = t;
+      if(first || step==="pick") render();
+      try{ localStorage.setItem(FKEY, t); }catch(e){}
+    }
+  }catch(e){}
   try{
     const txt = await live; const info = JSON.parse(txt);
     if(!info || !Array.isArray(info.items)) throw new Error("メニューを読めませんでした");
