@@ -277,6 +277,18 @@ function destSel(){
   const of = officeOf(o); if(of) return {kind:"office", label:of.name, office:of};
   return o ? {kind:"free", label:o} : null;
 }
+// 保護者さん向けQRなど：yoyaku.html?to=あけぼの園 で、その園（前払い）を最初から選んでおく（開いたとき1回だけ）
+let toDone = false;
+function applyTo(){
+  if(toDone) return;
+  const to = (new URLSearchParams(location.search).get("to")||"").trim(), f = fieldOf("dest");
+  if(!to || !f) return;
+  toDone = true;
+  const k = nk(to).replace(/\s/g,""), c = (f.choices||[]).find(x=>nk(x).replace(/\s/g,"").startsWith(k));
+  if(!c) return;
+  const s = destSel(); if(s && s.kind==="pre" && s.label===c) return;
+  setDest("pre", c); destEdit = false; destQ = "";
+}
 function setDest(kind, value){
   const f = fieldOf("dest"); if(!f) return;
   destFree = kind==="free"; dateMode = ""; dateReason = "";
@@ -301,8 +313,10 @@ function altHint(o){
   const a = (o.alts||[]).find(x=>x.k.includes(q)); return a ? `<small style="opacity:.7">（${esc(a.t)}）</small>` : "";
 }
 function candsHtml(){
-  const c = destCands(), q = destQ.trim();
-  return (c.length ? `<div class="dchips" role="list" aria-label="候補">${c.map(o=>`<button type="button" data-office="${esc(o.name)}">${esc(o.name)}${altHint(o)}</button>`).join("")}</div>` : "")
+  const c = destCands(), q = destQ.trim(), fd = fieldOf("dest"), qk = nk(q).replace(/\s/g,"");
+  const pre = qk.length>=2 && fd ? (fd.choices||[]).filter(x=>nk(x).replace(/\s/g,"").includes(qk)) : [];
+  return (pre.length ? `<div class="dchips" role="list" aria-label="園の候補">${pre.map(x=>`<button type="button" data-pre="${esc(x)}">${esc(x)}<small style="opacity:.7">（職員・利用者・ご家族）</small></button>`).join("")}</div>` : "")
+    + (c.length ? `<div class="dchips" role="list" aria-label="候補">${c.map(o=>`<button type="button" data-office="${esc(o.name)}">${esc(o.name)}${altHint(o)}</button>`).join("")}</div>` : "")
     + (q ? `<div style="margin-top:8px"><button type="button" class="btn" data-destfree="1" style="width:100%">${c.length?"候補にない新しいお取引先です（":"「"}${esc(q)}${c.length?"）":"」で決める"}</button>
       <p class="note" style="margin:4px 0 0">${c.length?"候補にあるときは、上の名前を押してください。":"はじめてのお取引先は、名前を全部入れて押してください。お届け日は、こちらで確かめてご連絡します。"}</p></div>` : "");
 }
@@ -314,7 +328,7 @@ function destBlock(){
     <p class="note" style="margin:0 0 4px">最初の数文字を入れると、候補が出ます。はじめの1回だけで、次からはこのスマホが覚えています。</p>
     <input type="text" id="dest-name" value="${esc(destQ)}" placeholder="例：福井コ" autocomplete="organization" aria-label="お届け先の名前">
     <div id="dest-cands">${candsHtml()}</div>
-    <details style="margin-top:10px"${s && s.kind==="pre" ? " open" : ""}><summary class="note">あけぼの園・しみずの杜・コスモスの職員の方（前払い）</summary>
+    <details style="margin-top:10px"${s && s.kind==="pre" ? " open" : ""}><summary style="font-weight:700">あけぼの園・しみずの杜・コスモス（職員・利用者・ご家族の方。前払い）はこちら</summary>
       <div class="dchips">${(f.choices||[]).map(c=>`<button type="button" data-pre="${esc(c)}" aria-pressed="${!!(s && s.kind==="pre" && s.label===c)}">${esc(c)}</button>`).join("")}</div></details>
     ${hasKineya()?`<div class="dchips" style="margin-top:8px"><button type="button" data-kineya="1">喜ね舎の会場で受け取る（出店日）</button></div>`:""}</div>`;
 }
@@ -787,7 +801,7 @@ let pings = 0;
 const wake = setInterval(()=>{ if(++pings > 8){ clearInterval(wake); return; } if(API && !document.hidden) fetch(API).catch(()=>{}); }, 4*60*1000);
 async function load(){
   let shown = "";
-  try{ const c = localStorage.getItem(FKEY), i = c && okInfo(c); if(i){ build(i); render(); shown = c; } }catch(e){}
+  try{ const c = localStorage.getItem(FKEY), i = c && okInfo(c); if(i){ build(i); applyTo(); render(); shown = c; } }catch(e){}
   const live = API ? fetch(API).then(r=>r.text()) : Promise.reject(new Error("受け口のアドレスがまだ入っていません"));
   live.catch(()=>{});
   // 写し（form.json）はすぐ読める。スマホに残っていた前のメニューより新しければ、受け口を待たずに入れ替える
@@ -795,7 +809,7 @@ async function load(){
     const t = await (await fetch(SNAP + "?v=" + Math.floor(Date.now()/600000), {cache:"no-cache"})).text(), i = okInfo(t);
     if(i && t !== shown){
       const first = !shown;
-      build(i); shown = t;
+      build(i); applyTo(); shown = t;
       if(first || step==="pick") render();
       try{ localStorage.setItem(FKEY, t); }catch(e){}
     }
@@ -806,7 +820,7 @@ async function load(){
     try{ localStorage.setItem(FKEY, txt); }catch(e){}
     if(!info.accepting){ $("app").innerHTML = `<div class="err">今は予約を受け付けていません。</div>`; $("bar").hidden = true; return; }
     if(txt === shown) return;            // 前と同じなら、そのまま
-    build(info);
+    build(info); applyTo();
     if(step==="pick" || !shown) render(); // 入力中の画面は描き直さない（次に画面が変わるときに新しい中身になる）
   }catch(e){
     if(shown) return;                    // 前のメニューで続けられる（送るときに受け口が確かめる）
