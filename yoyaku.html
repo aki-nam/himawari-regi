@@ -40,6 +40,9 @@ textarea{min-height:5.5em}
 .chips button.cmp{background:var(--sun);color:var(--sun-fg);border-color:var(--sun);font-weight:700}
 /* すっきり表示：パンを選ぶ画面で、タイトル・説明・お知らせ・週替わりの説明を隠して、パンのボタンを広く使う */
 body.compact h1,body.compact #lead,body.compact .notice,body.compact .wkbox,body.compact .pickh{display:none}
+.way{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px}
+.way.on{border-color:var(--accent,#E07B39);box-shadow:0 0 0 2px rgba(224,123,57,.18)}
+.way .wt{display:block;font-size:15px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px}
 .item{position:relative;text-align:left;min-height:92px;padding:10px 10px 8px;border-radius:12px;border:1px solid var(--line);color:var(--fg);cursor:pointer;
   display:flex;flex-direction:column;justify-content:space-between;gap:4px;font:inherit;-webkit-tap-highlight-color:transparent;transition:transform .06s}
@@ -404,7 +407,7 @@ function mkBox(){
 }
 function lateDays(s){
   const on = s.kind==="office" ? s.office.days : kineya, now = today0();
-  return Object.keys(on).map(dayOfKey).filter(dt=>dt > now && !canOrder(dt) && saleDay(dt)).sort((a,b)=>a-b);
+  return Object.keys(on).map(dayOfKey).filter(dt=>dt > now && saleDay(dt)).sort((a,b)=>a-b);
 }
 // 事業所が決まっていないときの日：フォームの日に、3日前の締め切りで間に合う日（火〜金の営業日）を足す
 function generalDays(){
@@ -507,11 +510,6 @@ function dateField(){
   const lbl = c => { const d = dateOf(c); return d ? (d.getMonth()+1)+"/"+d.getDate()+"（"+"日月火水木金土"[d.getDay()]+"）" : c; };
   // 事業所を選んだときは、その事業所のお届け日だけをボタンで出す
   const back = `<div class="dchips" style="margin-top:8px"><button type="button" data-dmode="">← 決まったお届け日にもどる</button></div>`;
-  // 持ち込むパンから予約（4日前の締め切りを過ぎた日。前日まで）
-  if(fixed && dateMode==="late"){ const L = lateDays(s), o = v==="__other" ? (vals[f.id+"_o"]||"") : "";
-    return `<div><span class="q" style="font-weight:700">持ち込むパンから予約する日<span class="req">必須</span></span>
-      ${L.length ? `<div class="dchips" role="group" aria-label="持ち込むパンから予約する日">${L.map(d=>`<button type="button" data-late="${dText(d)}" aria-pressed="${o===dText(d)}">${dLabel(d)}</button>`).join("")}</div>` : `<p class="note">選べる日がありません。お電話かLINEでご連絡ください。</p>`}
-      <div class="wk">販売の日に持ち込む予定のパンから、持ち込む数の範囲でご用意します（前日まで）。販売の時間内なら、お好きな時間に受け取れます。お支払いは受け取りのとき、または PayPay で先に送金もできます（PayPay ID：aramuchan）。ご依頼が持ち込む数をこえたときは、ご用意できないことがあります。ご容赦ください。<br>持ち込みにないパンや、まとめて買いたいときは、4日前までのふつうのご予約をどうぞ。</div>${back}</div>`; }
   // 決まった日以外（理由を書く）
   if(fixed && dateMode==="other") return `<div><label class="q" for="f-${f.id}">希望するお届け日<span class="req">必須</span></label>
     <select id="f-${f.id}" data-f="${f.id}"><option value="">選んでください</option>${generalDays().map(c=>`<option ${c===v?"selected":""}>${esc(c)}</option>`).join("")}${f.other?`<option value="__other" ${v==="__other"?"selected":""}>その他（日付を書く）</option>`:""}</select>
@@ -519,11 +517,18 @@ function dateField(){
     <label class="q" for="date-reason" style="margin-top:8px;display:block">決まった日以外を希望する理由<span class="req">必須</span></label>
     <textarea id="date-reason" placeholder="例：行事があるので、この日にお願いしたい">${esc(dateReason)}</textarea>
     <p class="note" style="margin:4px 0 0">お届けできるか、こちらで確かめてご連絡します。</p>${back}</div>`;
-  if(fixed) return `<div><span class="q" style="font-weight:700">お届け日<span class="req">必須</span></span>
-    ${ch.length ? `<div class="dchips" role="group" aria-label="お届け日">${ch.map(c=>`<button type="button" data-date="${esc(c)}" aria-pressed="${!!(chosenDate() && sameDay(c, chosenDate()))}">${esc(lbl(c))}</button>`).join("")}</div>
-      <p class="note" style="margin:4px 0 0">${esc(s.label)}のお届け日のうち、今から予約できる日です（締め切りはお届け日の4日前・営業日）。</p>`
-    : `<p class="note" style="margin:4px 0 0">${esc(s.label)}の、今から予約できるお届け日がありません（締め切りはお届け日の4日前・営業日）。${nextDay(s)?`次のお届け日は<b>${esc(nextDay(s))}</b>です。予約の受付が始まるまで、少しお待ちください。`:""}</p>`}
-    <div class="dchips" style="margin-top:8px">${lateDays(s).length?`<button type="button" data-dmode="late">持ち込むパンから予約（前日まで）</button>`:""}<button type="button" data-dmode="other">決まった日以外を希望する</button></div></div>`;
+  // 2つの見出し：ふつうの予約（4日前まで）／持ち込むパンから予約（前日まで）。同じ日が両方に出ることもある
+  if(fixed){ const L = lateDays(s), lo = dateMode==="late" && v==="__other" ? (vals[f.id+"_o"]||"") : "";
+    return `<div><span class="q" style="font-weight:700">ご予約のしかたと日<span class="req">必須</span></span>
+    <div class="way${dateMode!=="late"&&chosenDate()?" on":""}"><b class="wt">ふつうの予約（お届け日の4日前まで）</b>
+      <p class="note" style="margin:2px 0 6px">どのパンでも・まとめての注文も、ご予約の数を必ずご用意します。</p>
+      ${ch.length ? `<div class="dchips" role="group" aria-label="ふつうの予約のお届け日">${ch.map(c=>`<button type="button" data-date="${esc(c)}" aria-pressed="${dateMode!=="late" && !!(chosenDate() && sameDay(c, chosenDate()))}">${esc(lbl(c))}</button>`).join("")}</div>`
+      : `<p class="note" style="margin:0">今から予約できるお届け日がありません（締め切りはお届け日の4日前・営業日）。${nextDay(s)?`次のお届け日は<b>${esc(nextDay(s))}</b>です。予約の受付が始まるまで、少しお待ちください。`:""}</p>`}</div>
+    <div class="way${dateMode==="late"&&lo?" on":""}"><b class="wt">持ち込むパンから予約（販売日の前日まで）</b>
+      <p class="note" style="margin:2px 0 6px">販売の日に持ち込むパンから、残りの数の範囲でご予約できます。販売の時間内なら、お好きな時間に受け取れます。</p>
+      ${L.length ? `<div class="dchips" role="group" aria-label="持ち込むパンから予約する日">${L.map(d=>`<button type="button" data-late="${dText(d)}" aria-pressed="${lo===dText(d)}">${dLabel(d)}</button>`).join("")}</div>` : `<p class="note" style="margin:0">選べる日がありません。お電話かLINEでご連絡ください。</p>`}
+      ${dateMode==="late"&&lo?`<div class="wk">お支払いは受け取りのとき、または PayPay で先に送金もできます（PayPay ID：aramuchan）。ご依頼が持ち込む数をこえたときは、ご用意できないことがあります。ご容赦ください。<br>持ち込みにないパンや、まとめて買いたいときは、上の「ふつうの予約」をどうぞ。</div>`:""}</div>
+    <div class="dchips" style="margin-top:8px"><button type="button" data-dmode="other">決まった日以外を希望する</button></div></div>`; }
   return `<div><label class="q" for="f-${f.id}">お届け日（納品希望日）<span class="req">必須</span></label>
     <select id="f-${f.id}" data-f="${f.id}"><option value="">選んでください</option>${ch.map(c=>`<option ${c===v?"selected":""}>${esc(c)}</option>`).join("")}${f.other?`<option value="__other" ${v==="__other"?"selected":""}>その他（日付を書く）</option>`:""}</select>
     ${v==="__other"?`<input type="text" data-f="${f.id}_o" value="${esc(vals[f.id+"_o"]||"")}" placeholder="例：11月21日" style="margin-top:6px" aria-label="お届け日">`:""}
@@ -743,8 +748,8 @@ document.addEventListener("click", e=>{
   // 名前を入れたまま「次へ」を押したときも、その名前で決める
   if(t.id==="b-next" && $("dest-name") && destQ.trim()) commitDestName();
   const dm = t.closest("[data-dmode]"); if(dm){ dateMode = dm.dataset.dmode; dateReason = ""; const df=fieldOf("date"); if(df){ delete vals[df.id]; delete vals[df.id+"_o"]; } render(); return; }
-  const lt = t.closest("[data-late]"); if(lt){ const df=fieldOf("date"); if(df){ vals[df.id]="__other"; vals[df.id+"_o"]=lt.dataset.late; } render(); mkLoad(); return; }
-  const dc = t.closest("[data-date]"); if(dc){ const df=fieldOf("date"); if(df){ const c = dc.dataset.date;
+  const lt = t.closest("[data-late]"); if(lt){ dateMode = "late"; dateReason = ""; const df=fieldOf("date"); if(df){ vals[df.id]="__other"; vals[df.id+"_o"]=lt.dataset.late; } render(); mkLoad(); return; }
+  const dc = t.closest("[data-date]"); if(dc){ if(dateMode==="late") dateMode = ""; const df=fieldOf("date"); if(df){ const c = dc.dataset.date;
     if((df.choices||[]).includes(c)){ vals[df.id]=c; delete vals[df.id+"_o"]; } else { vals[df.id]="__other"; vals[df.id+"_o"]=c; } } render(); return; }
   if(t.id==="b-next"){ if(step==="pick"){ step="info"; render(); window.scrollTo(0,0); } else send(); }
   if(t.id==="b-back"){ step="pick"; render(); window.scrollTo(0,0); }
