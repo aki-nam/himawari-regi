@@ -102,7 +102,11 @@ mem.mine = mem.mine || {};
 /* ---------- どの画面か ---------- */
 // #b.<id> 買う人 ／ #m.<id>.<key> 窓口 ／ #admin（#admin.<id>）ひまわり
 const H = (location.hash||"").replace(/^#/,"").split(".");
-const MODE = H[0]==="b" ? "buy" : H[0]==="m" ? "mado" : H[0]==="admin" ? "admin" : "none";
+const MOCHI = H[0]==="mochi";   // #mochi（#mochi.<id>）＝ 持ち込みパンの予約だけを見るひまわりの画面
+const MODE = H[0]==="b" ? "buy" : H[0]==="m" ? "mado" : (H[0]==="admin" || MOCHI) ? "admin" : "none";
+const AH = MOCHI ? "#mochi" : "#admin";
+const W = MOCHI ? {sale:"持ち込みパンの予約", q:"持ち込む数", got:"予約された", buys:"予約した方"} : {sale:"置きパン", q:"置く数", got:"買われた", buys:"買った方"};
+if(MOCHI) document.title = "ひまわり 持ち込みパンの予約";
 let SID = (MODE==="admin" ? H[1] : H[1]) || "", MKEY = MODE==="mado" ? (H[2]||"") : "";
 
 let sale = null, cart = {}, pay = "", busy = false, err = "", adminList = null, view = "", editPid = "", editList = {}, proxy = false, proxyName = "", showHid = false;
@@ -151,14 +155,14 @@ function clampCart(){
 function count(){ return Object.values(cart).reduce((s,q)=>s+q, 0); }
 function sum(){ return Object.entries(cart).reduce((s,[i,q])=>s + (sale && sale.items[i] ? sale.items[i].p*q : 0), 0); }
 function head(){
-  if(sale){ $("ttl").textContent = sale.place + " 様　置きパン"; $("sub").textContent = jd(sale.date) + " のお届け" + (MODE==="mado" ? "　（窓口ご担当の画面）" : MODE==="admin" ? "　（ひまわりの画面）" : ""); }
-  else { $("ttl").textContent = MODE==="admin" ? "置きパン（ひまわりの画面）" : "置きパン"; $("sub").textContent = ""; }
+  if(sale){ $("ttl").textContent = sale.place + " 様　" + W.sale; $("sub").textContent = jd(sale.date) + (MOCHI ? " の販売" : " のお届け") + (MODE==="mado" ? "　（窓口ご担当の画面）" : MODE==="admin" ? "　（ひまわりの画面）" : ""); }
+  else { $("ttl").textContent = MODE==="admin" ? W.sale + "（ひまわりの画面）" : "置きパン"; $("sub").textContent = ""; }
 }
 function banner(){
   if(!sale) return "";
   if(sale.status==="受付前") return `<div class="banner wait">まだ受付前です。${MODE==="buy" ? "窓口のご担当が受付を始めると、買えるようになります。" : ""}</div>`;
   if(sale.status==="終了") return `<div class="banner end">この置きパンは終わりました。ありがとうございました。</div>`;
-  return `<div class="banner open">受付中です。パンを押して選んでください。</div>`;
+  return MOCHI ? `<div class="banner open">予約受付中です（販売日の前日まで）。</div>` : `<div class="banner open">受付中です。パンを押して選んでください。</div>`;
 }
 function grid(){
   return `<div class="grid">${sale.items.map((it,i)=>{ const q = cart[i]||0, left = it.left - q, off = left<=0 && !q;
@@ -212,14 +216,14 @@ function editor(b){
 }
 function summary(){
   const L = (sale.buys||[]).filter(b=>!b.cancel);
-  const cash = L.filter(b=>b.pay==="現金"), pp = L.filter(b=>b.pay==="PayPay"), s = a => a.reduce((t,b)=>t+b.total,0);
-  return `<h2>パンごとの数</h2><div class="box"><table><tr><th>パン</th><th>値段</th><th>置く数</th><th>買われた</th><th>残り</th></tr>
+  const cash = L.filter(b=>MOCHI ? b.pay!=="PayPay" : b.pay==="現金"), pp = L.filter(b=>b.pay==="PayPay"), s = a => a.reduce((t,b)=>t+b.total,0);
+  return `<h2>パンごとの数</h2><div class="box"><table><tr><th>パン</th><th>値段</th><th>${W.q}</th><th>${W.got}</th><th>残り</th></tr>
     ${sale.items.map(it=>`<tr><td>${esc(it.n)}</td><td class="n">${yen(it.p)}</td><td class="n">${it.q}</td><td class="n">${it.q-it.left}</td><td class="n">${it.left<0?`<span class="err">${it.left}</span>`:it.left}</td></tr>`).join("")}
     <tr><th>合計</th><th></th><th class="n">${sale.items.reduce((t,i)=>t+i.q,0)}</th><th class="n">${sale.items.reduce((t,i)=>t+i.q-i.left,0)}</th><th class="n">${sale.items.reduce((t,i)=>t+i.left,0)}</th></tr></table>
-    ${sale.items.some(i=>i.left<0)?`<p class="err">置く数より多く買われているパンがあります。数を直すか、取り消してください。</p>`:""}</div>
+    ${sale.items.some(i=>i.left<0)?`<p class="err">${W.q}より多く${MOCHI?"予約":"買われ"}ているパンがあります。数を直すか、取り消してください。</p>`:""}</div>
     <h2>お金</h2><div class="box"><table>
-    <tr><td>現金</td><td class="n">${cash.length}件</td><td class="n"><b>${yen(s(cash))}</b></td><td class="n">受け取り済 ${yen(s(cash.filter(b=>b.cash)))}／まだ ${yen(s(cash.filter(b=>!b.cash)))}</td></tr>
-    <tr><td>PayPay</td><td class="n">${pp.length}件</td><td class="n"><b>${yen(s(pp))}</b></td><td class="n">確認済 ${yen(s(pp.filter(b=>b.pp)))}／まだ ${yen(s(pp.filter(b=>!b.pp)))}</td></tr>
+    <tr><td>${MOCHI?"受け取りのとき（現金・PayPay）":"現金"}</td><td class="n">${cash.length}件</td><td class="n"><b>${yen(s(cash))}</b></td><td class="n">受け取り済 ${yen(s(cash.filter(b=>b.cash)))}／まだ ${yen(s(cash.filter(b=>!b.cash)))}</td></tr>
+    <tr><td>${MOCHI?"PayPay 先払い":"PayPay"}</td><td class="n">${pp.length}件</td><td class="n"><b>${yen(s(pp))}</b></td><td class="n">確認済 ${yen(s(pp.filter(b=>b.pp)))}／まだ ${yen(s(pp.filter(b=>!b.pp)))}</td></tr>
     <tr><th>合計</th><th class="n">${L.length}件</th><th class="n">${yen(s(L))}</th><th></th></tr></table></div>`;
 }
 function buyArea(){
@@ -246,8 +250,8 @@ function render(){
     if(sale.status!=="受付前") h += `<h2>スマホがない方の代わりに買う</h2>` + (proxy ? buyArea() + `<button type="button" class="btn" data-proxy="0">代わりに買うのをやめる</button>` : `<button type="button" class="btn" data-proxy="1">代わりに買う</button>`);
     h += `<p class="note" style="margin-top:16px">取り消しや数の変更は、ひまわりで直します（LINE かお電話で）。<button type="button" class="btn sm" data-reload="1">最新にする</button></p>`;
   } else {
-    h += adminTools() + summary() + `<h2>買った方</h2>${(sale.buys||[]).slice().reverse().map(b=>buyCard(b,"admin")).join("") || `<p class="note">まだありません。</p>`}`
-      + `<h2>ひまわりで代わりに入れる（LINE・電話の注文）</h2>` + (proxy ? buyArea() + `<button type="button" class="btn" data-proxy="0">やめる</button>` : `<button type="button" class="btn" data-proxy="1">代わりに入れる</button>`);
+    h += adminTools() + summary() + `<h2>${W.buys}</h2>${(sale.buys||[]).slice().reverse().map(b=>buyCard(b,"admin")).join("") || `<p class="note">まだありません。</p>`}`
+      + `<h2>ひまわりで代わりに入れる（LINE・電話の${MOCHI?"予約":"注文"}）</h2>` + (proxy ? buyArea() + `<button type="button" class="btn" data-proxy="0">やめる</button>` : `<button type="button" class="btn" data-proxy="1">代わりに入れる</button>`);
   }
   app.innerHTML = h;
   const showBar = (MODE==="buy" && sale.status==="受付中") || proxy;
@@ -259,7 +263,11 @@ function render(){
 
 /* ---------- ひまわりの画面 ---------- */
 function adminHome(){
-  const A = adminList || [], nh = A.filter(s=>s.hide).length, L = A.filter(s=>!!s.hide===showHid);
+  const A = (adminList || []).filter(s=>MOCHI ? s.kind==="持ち込み" : s.kind!=="持ち込み"), nh = A.filter(s=>s.hide).length, L = A.filter(s=>!!s.hide===showHid);
+  if(MOCHI) return `<div class="box"><p style="margin:0">Excel の［持ち込み予定］で<b>［スマホの残りに送る］</b>を押した販売日が、ここに出ます。<br>販売日を押すと、パンごとの残りの数と、予約した方が見られます。</p></div>
+    <h2>${showHid ? "一覧から消した販売日" : "販売日ごとの持ち込みパンの予約"}</h2>${L.length ? `<div class="box"><table><tr><th>販売日</th><th>得意先</th><th>状態</th><th>予約</th><th></th></tr>${L.map(s=>`<tr><td>${esc(jd(s.date))}</td><td><a href="#mochi.${esc(s.id)}">${esc(s.place)}</a></td><td>${esc(s.status==="受付中"?"予約受付中":s.status==="終了"?"締め切り":s.status)}</td><td class="n">${s.n}件</td><td class="n"><button type="button" class="btn sm" data-hide="${esc(s.id)}" data-v="${s.hide?0:1}">${s.hide?"一覧にもどす":"消す"}</button></td></tr>`).join("")}</table></div>` : `<p class="note">まだありません。</p>`}
+    ${showHid || nh ? `<p><button type="button" class="btn sm" data-showhid="1">${showHid ? "← 一覧にもどる" : "消したものを見る（"+nh+"件）"}</button></p>` : ""}
+    <p class="note" style="margin-top:16px"><button type="button" class="btn sm" data-logout="1">合いことばを忘れさせる</button></p>`;
   return `<h2>新しい置きパンを作る</h2><div class="box">
     <label class="q" for="np">事業所</label><input type="text" id="np" placeholder="例：寺本エンジニアリング">
     <label class="q" for="nd" style="margin-top:8px">お届けの日</label><input type="date" id="nd">
@@ -268,8 +276,9 @@ function adminHome(){
     <p class="note" style="margin:4px 0 0">1行に「名前　値段　数」。Excel からそのまま貼れます。</p>
     <div id="nprev"></div>
     <div class="row" style="margin-top:8px"><button type="button" class="btn main" data-new="1">作る</button></div></div>
-    <h2>${showHid ? "一覧から消した置きパン" : "これまでの置きパン"}</h2>${L.length ? `<div class="box"><table><tr><th>日</th><th>事業所</th><th>状態</th><th>件数</th><th></th></tr>${L.map(s=>`<tr><td>${esc(jd(s.date))}</td><td><a href="#admin.${esc(s.id)}">${esc(s.place)}</a>${s.kind?` <span class="tag">${esc(s.kind)}</span>`:""}</td><td>${esc(s.status)}</td><td class="n">${s.n}</td><td class="n"><button type="button" class="btn sm" data-hide="${esc(s.id)}" data-v="${s.hide?0:1}">${s.hide?"一覧にもどす":"消す"}</button></td></tr>`).join("")}</table></div>` : `<p class="note">ありません。</p>`}
+    <h2>${showHid ? "一覧から消した置きパン" : "これまでの置きパン"}</h2>${L.length ? `<div class="box"><table><tr><th>日</th><th>事業所</th><th>状態</th><th>件数</th><th></th></tr>${L.map(s=>`<tr><td>${esc(jd(s.date))}</td><td><a href="#admin.${esc(s.id)}">${esc(s.place)}</a></td><td>${esc(s.status)}</td><td class="n">${s.n}</td><td class="n"><button type="button" class="btn sm" data-hide="${esc(s.id)}" data-v="${s.hide?0:1}">${s.hide?"一覧にもどす":"消す"}</button></td></tr>`).join("")}</table></div>` : `<p class="note">ありません。</p>`}
     ${showHid || nh ? `<p><button type="button" class="btn sm" data-showhid="1">${showHid ? "← 一覧にもどる" : "消したものを見る（"+nh+"件）"}</button></p>` : ""}
+    <p class="note" style="margin-top:16px">持ち込みパンの予約は <a href="#mochi">こちらの画面</a> で見ます。</p>
     <p class="note" style="margin-top:16px"><button type="button" class="btn sm" data-logout="1">合いことばを忘れさせる</button></p>`;
 }
 function parseItems(t){
@@ -282,6 +291,10 @@ function parseItems(t){
   }).filter(Boolean);
 }
 function adminTools(){
+  if(MOCHI) return `<div class="box"><div class="row">
+      <a class="btn sm" href="#mochi" data-home="1">← 販売日の一覧</a>
+      <button type="button" class="btn sm" data-reload="1">最新にする</button></div>
+    <p class="note" style="margin:8px 0 0">持ち込む数を変えるときは、Excel の［持ち込み予定］で数を直して、もう一度［スマホの残りに送る］を押してください。予約は前日が終わると自動で締め切ります。</p></div>`;
   return `<div class="box"><div class="row">
       <a class="btn sm" href="#admin" data-home="1">← 一覧</a>
       <button type="button" class="btn sm" data-print="1">QRの用紙を印刷</button>
@@ -364,7 +377,7 @@ document.addEventListener("click", async e => {
     try{ await navigator.clipboard.writeText(txt); toast("パンの名前と残りをコピーしました"); }catch(_){ toast("コピーできませんでした"); }
     return;
   }
-  if(t.closest("[data-home]")){ e.preventDefault(); location.hash = "#admin"; return; }
+  if(t.closest("[data-home]")){ e.preventDefault(); location.hash = AH; return; }
   if(t.closest("[data-new]")){
     const items = parseItems($("ni").value), place = $("np").value.trim(), date = $("nd").value;
     if(!place || !date || !items.length){ toast("事業所・日・パンを入れてください"); return; }
