@@ -279,12 +279,24 @@ function destSel(){
 }
 // 保護者さん向けQRなど：yoyaku.html?to=あけぼの園 で、その園（前払い）を最初から選んでおく（開いたとき1回だけ）
 let toDone = false;
+// 日ごとのQR（持ち込み予定カレンダー）：yoyaku.html?to=公民館サロン&d=2027-01-07 で、お届け先とその日の「持ち込むパンから予約」まで決めて開く
+let qrDay = null;
+const qrOn = () => !!(qrDay && dateMode==="late" && chosenDate() && keyOf(chosenDate())===keyOf(qrDay));
+function applyDay(to, pre, day){
+  const of = pre ? null : officeOf(to), df = fieldOf("date");
+  setDest(pre ? "pre" : of ? "office" : "free", pre || (of ? of.name : to)); destEdit = false; destQ = "";
+  if(!df) return;
+  delete vals[df.id]; delete vals[df.id+"_o"]; qrDay = day;
+  if(day > today0()){ dateMode = "late"; vals[df.id] = "__other"; vals[df.id+"_o"] = dText(day); setTimeout(()=>mkLoad(), 0); }
+}
 function applyTo(){
   if(toDone) return;
   const to = (new URLSearchParams(location.search).get("to")||"").trim(), f = fieldOf("dest");
   if(!to || !f) return;
   toDone = true;
   const k = nk(to).replace(/\s/g,""), c = (f.choices||[]).find(x=>nk(x).replace(/\s/g,"").startsWith(k));
+  const dm = (new URLSearchParams(location.search).get("d")||"").match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if(dm){ applyDay(to, c, new Date(+dm[1], dm[2]-1, +dm[3])); return; }
   if(!c) return;
   const s = destSel(); if(s && s.kind==="pre" && s.label===c) return;
   setDest("pre", c); destEdit = false; destQ = "";
@@ -520,6 +532,12 @@ function dateField(){
   const v = vals[f.id]||"", s = destSel(), ch = dateChoices();
   // お届け先が決まるまでは、お届け日を出さない（事業所によって選べる日が違うため）
   if(fieldOf("dest") && (!s || !s.label || destEdit)) return `<div><span class="q" style="font-weight:700">お届け日</span><p class="note" style="margin:4px 0 0">お届け先を選ぶと、お届けできる日が出ます。</p></div>`;
+  // 日ごとのQRから開いたとき：その日の持ち込みパンの予約だけを出す（ほかの日にしたい人は下のボタン）
+  if(qrOn()) return `<div><span class="q" style="font-weight:700">ご予約の日</span>
+    <div class="way on"><b class="wt">${dLabel(qrDay)} に持ち込むパンから予約</b>
+      <p class="note" style="margin:2px 0 0">ご予約は販売日の前日まで。販売の時間内なら、お好きな時間に受け取れます。</p>
+      <div class="wk">お支払いは受け取りのとき、または PayPay で先に送金もできます（PayPay ID：aramuchan）。</div></div>
+    <div class="dchips" style="margin-top:8px"><button type="button" data-dmode="">ほかの日・ふつうの予約にする</button></div></div>`;
   const fixed = s && ((s.kind==="office" && !s.office.flex && Object.keys(s.office.days).length) || s.kind==="kineya");
   const lbl = c => { const d = dateOf(c); return d ? (d.getMonth()+1)+"/"+d.getDate()+"（"+"日月火水木金土"[d.getDay()]+"）" : c; };
   // 事業所を選んだときは、その事業所のお届け日だけをボタンで出す
@@ -554,6 +572,7 @@ function renderPick(){
   if(mkOn()) list = list.filter(b=>mkItem(b));   // 持ち込むパンだけ
   const w = todayWk();
   $("app").innerHTML = `${notices.map(n=>`<div class="notice" role="note"><b>${esc(n.title)}</b>${esc(n.help)}</div>`).join("")}
+    ${qrDay && qrDay <= today0() && !dt ? `<div class="notice" role="note"><b>${dLabel(qrDay)} のご予約は終わりました</b>予約は販売日の前日までです。ほかの日は、カレンダーのその日のQRコードを読んでください。</div>` : ""}
     <div class="box">${destBlock()}${dateField()}${weekly && dt ? (w ? `<div class="wk wkbox"><b>この日の週替わり</b><dl>
         <dt>サンドイッチ</dt><dd>${esc(w.sand.join("／")||"なし")}${w.sand.length>1?`<span class="note">（どちらか1つ。次の画面で選びます）</span>`:""}</dd>
         <dt>ピザパン</dt><dd>${esc(w.pizza||"なし")}</dd><dt>調理パン</dt><dd>${esc(w.chori||"なし")}</dd></dl></div>`
